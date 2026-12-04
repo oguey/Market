@@ -97,6 +97,7 @@ def stock_event(row: dict, reason: str) -> dict:
         "event_type": "stock.changed",
         "reason": reason,  # set | reserved | released | snapshot
         "warehouse_id": row["warehouse_id"],
+        "warehouse_name": row.get("warehouse_name"),
         "product_id": row["product_id"],
         "quantity": row["quantity"],              # this product in this warehouse
         "product_total": row["product_total"],    # this product in all warehouses

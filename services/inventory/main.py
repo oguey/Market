@@ -68,7 +68,7 @@ def _reservation(conn, order_id: int) -> dict | None:
 
 # State of (product, warehouse) lines after a change, with the totals the stream needs (see events.stock_event).
 _STOCK_STATE = """
-    SELECT s.product_id, w.id AS warehouse_id, COALESCE(s.quantity, 0) AS quantity,
+    SELECT s.product_id, w.id AS warehouse_id, w.name AS warehouse_name, COALESCE(s.quantity, 0) AS quantity,
            COALESCE((SELECT SUM(t.quantity) FROM inventory.stock t WHERE t.product_id = s.product_id), 0)::int
                AS product_total,
            COALESCE((SELECT SUM(t.quantity) FROM inventory.stock t WHERE t.warehouse_id = w.id), 0)::int

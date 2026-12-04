@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS analytics.order_windows (
 -- Dernier état connu de chaque entrepôt (taux de remplissage calculé par le flux market.stock)
 CREATE TABLE IF NOT EXISTS analytics.warehouse_fill (
     warehouse_id    integer PRIMARY KEY,
+    warehouse_name  text,
     stored_units    integer NOT NULL CHECK (stored_units >= 0),
     capacity_units  integer NOT NULL CHECK (capacity_units > 0),
     fill_rate       numeric(6,4) NOT NULL,

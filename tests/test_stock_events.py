@@ -31,6 +31,7 @@ def test_set_stock_publishes_absolute_state_keyed_by_warehouse(inventory, wareho
     inventory.put("/v1/inventory/2", json={"warehouse_id": 1, "quantity": 60}, headers=LOG)
     key, ev = stock_events(producer)[-1]
     assert key == "1" and ev["event_type"] == "stock.changed" and ev["reason"] == "set"
+    assert ev["warehouse_name"] == "A"
     assert (ev["product_id"], ev["quantity"], ev["product_total"]) == (2, 60, 60)
     assert (ev["stored_units"], ev["capacity_units"]) == (90, 100)  # 30 + 60 in warehouse A
     assert stock_events(producer)[1][1]["product_total"] == 35  # product 1: 30 (A) + 5 (B)
