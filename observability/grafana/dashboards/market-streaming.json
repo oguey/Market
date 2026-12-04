@@ -7,7 +7,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
   "time": {
     "from": "now-30m",
@@ -199,7 +199,7 @@
     },
     {
       "id": 4,
-      "title": "Retard Kafka (lag)",
+      "title": "Retard Kafka (lag, toutes requetes)",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -217,7 +217,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(market_stream_kafka_lag_messages) or vector(0)",
+          "expr": "sum(market_stream_kafka_lag_messages) or vector(0)",
           "legendFormat": "messages",
           "refId": "A"
         }
@@ -396,8 +396,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(market_stream_input_rows_per_second)",
-          "legendFormat": "lus",
+          "expr": "max by (query) (market_stream_input_rows_per_second)",
+          "legendFormat": "lus - {{query}}",
           "refId": "A"
         },
         {
@@ -405,8 +405,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(market_stream_processed_rows_per_second)",
-          "legendFormat": "traites",
+          "expr": "max by (query) (market_stream_processed_rows_per_second)",
+          "legendFormat": "traites - {{query}}",
           "refId": "B"
         }
       ],
@@ -449,8 +449,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(market_stream_kafka_lag_messages)",
-          "legendFormat": "lag",
+          "expr": "max by (query) (market_stream_kafka_lag_messages)",
+          "legendFormat": "{{query}}",
           "refId": "A"
         }
       ],
@@ -508,8 +508,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(market_stream_batch_duration_ms)",
-          "legendFormat": "duree",
+          "expr": "max by (query) (market_stream_batch_duration_ms)",
+          "legendFormat": "{{query}}",
           "refId": "A"
         }
       ],
@@ -522,6 +522,191 @@
             "showPoints": "never"
           },
           "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Latence evenement -> couche de service (p95)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, query) (rate(market_stream_event_latency_seconds_bucket[5m])))",
+          "legendFormat": "p95 - {{query}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le, query) (rate(market_stream_event_latency_seconds_bucket[5m])))",
+          "legendFormat": "p99 - {{query}}",
+          "refId": "B"
+        }
+      ],
+      "description": "Cible du sujet : p95 < 5 s pour la logistique. Mesuree par le job, de l'heure de l'evenement a l'ecriture dans analytics.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Fraicheur des donnees servies a l'ecran",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(market_dashboard_data_freshness_seconds)",
+          "legendFormat": "fraicheur",
+          "refId": "A"
+        }
+      ],
+      "description": "Age du dernier agregat temps reel lu par l'API dashboard. Cible du sujet (analyst) : < 60 s.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Alertes par type (10 min)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (alert_type) (increase(market_stream_alerts_total[10m]))",
+          "legendFormat": "{{alert_type}}",
+          "refId": "A"
+        }
+      ],
+      "description": "Alertes levees par le streaming, par type.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Evenements rejetes (controle qualite)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (query) (market_stream_rejected_rows_total)",
+          "legendFormat": "{{query}}",
+          "refId": "A"
+        }
+      ],
+      "description": "Evenements de stock invalides mis de cote dans staging/_rejected (cumul).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "unit": "short"
         },
         "overrides": []
       },

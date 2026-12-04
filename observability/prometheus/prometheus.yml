@@ -20,4 +20,4 @@ scrape_configs:
     metrics_path: /
     static_configs:
       - targets:
-          - stream-orders:8008
+          - streaming:8008

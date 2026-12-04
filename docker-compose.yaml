@@ -269,20 +269,24 @@ services:
     restart: "no"
     profiles: ["jobs"]
 
-  # Spark Structured Streaming : Kafka -> fenetres d'1 min -> alertes + Delta. Metriques sur :8008.
-  #   Arret volontaire pour la demo de panne :  docker compose stop stream-orders   puis   docker compose start stream-orders
-  stream-orders:
+  # Spark Structured Streaming, une application pour 3 requetes (lake/spark/streaming.py) :
+  #   orders (fenetres + alertes), stock (qualite, remplissage, ruptures), raw_events (zone raw du lac).
+  #   Resultats -> schema analytics (lu par l'API dashboard) + Delta. Metriques Prometheus sur :8008.
+  #   Arret volontaire pour la demo de panne :  docker compose stop streaming   puis   docker compose start streaming
+  streaming:
     build: ./lake/spark
-    container_name: market-stream-orders
-    command: ["python", "stream_orders.py"]
+    container_name: market-streaming
+    command: ["python", "streaming.py"]
     env_file: .env
     environment:
       S3_ENDPOINT: http://rustfs:9000
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      POSTGRES_HOST: postgres
     volumes:
       - stream_ckpt:/checkpoints
     ports: ["8008:8008"]
     depends_on:
+      postgres: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
       lake-init: { condition: service_completed_successfully }
     restart: unless-stopped
