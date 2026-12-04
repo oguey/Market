@@ -1,4 +1,4 @@
-﻿# Architecture Decision Records — Market microservices
+# Architecture Decision Records — Market microservices
 
 Format from the project brief: **Status · Context · Options · Decision · Consequences**.
 Statuses: *proposed*, *accepted*, *superseded*.
@@ -19,7 +19,8 @@ Statuses: *proposed*, *accepted*, *superseded*.
 | [012](#adr-012--api-gateway-nginx-with-jwt-check-and-rate-limiting) | API gateway: NGINX with JWT check and rate limiting | accepted |
 | [013](#adr-013--distributed-tracing-with-opentelemetry-and-jaeger) | Distributed tracing: OpenTelemetry + Jaeger | accepted |
 | [014](#adr-014--real-time-kafka-events-spark-structured-streaming-payment-failure-alert) | Real time: Kafka, Spark Structured Streaming, payment-failure alert | accepted |
-| [014](#adr-014--real-time-kafka-events-spark-structured-streaming-payment-failure-alert) | Real time: Kafka, Spark Structured Streaming, payment-failure alert | accepted |
+| [015](#adr-015--real-time-serving-layer-postgresql-analytics--dashboard-api) | Real-time serving layer: PostgreSQL `analytics` + dashboard API | accepted |
+| [016](#adr-016--availability-scale-out-failover-and-alerting) | Availability: scale-out, failover and alerting | accepted |
 
 ---
 
@@ -396,3 +397,85 @@ Flink was considered and left aside: Spark and Delta are already in the project,
 - ➖ Fixed one-minute windows can split a burst of failures across two windows and hide a spike. *Plan B:* sliding windows (for example 1 minute every 10 s).
 - ➖ One Kafka broker and the checkpoint on a local volume: no high availability. *Plan B:* 3 brokers with replication 3, and a checkpoint on shared storage.
 - ➖ At-least-once publication from Orders: an event written to the database but lost before Kafka confirms is not replayed. *Plan B:* the outbox pattern (events saved in the same transaction, published by a relay).
+
+---
+
+## ADR-015 — Real-time serving layer: PostgreSQL `analytics` + dashboard API
+
+**Status:** accepted (completes ADR-014: its results were only visible in Grafana)
+
+**Context.** The brief says the jury checks that what the screen shows "comes from your databases, your APIs and your
+Kafka flow, not from hand-written figures". The Overview tab (orders of the day, revenue, average basket,
+out-of-stock rate, orders per hour, live alerts) and the Logistics tab (fill rate per warehouse, alert above 90 %)
+must therefore be fed by the stream through an API. Until now the browser computed them from `GET /orders`.
+
+**Options.**
+1. *API reads the Delta tables* (`delta-rs` in Python). One store, but each request scans S3 objects (hundreds of
+   ms), many small files, and window rows updated several times need de-duplication at read time.
+2. *Spark publishes results to a Kafka topic, the API keeps them in memory.* Fast, but state is lost on restart
+   (or needs a compacted topic) and the API becomes a consumer to operate.
+3. *Spark upserts its results into a PostgreSQL schema `analytics`, a small read-only `dashboard` service serves them.*
+
+**Decision.** Option 3, the classic *serving layer* of a lambda/kappa architecture.
+- **Writes.** In each micro-batch Spark collects a handful of rows (windows, latest warehouse and product states,
+  alerts) and upserts them in **one transaction** as `streaming_svc` (INSERT/UPDATE on `analytics` only, no DELETE).
+  Natural keys make every write idempotent: replaying a batch after a crash rewrites the same values, which gives
+  *exactly-once in effect* on what the screen shows. States are only replaced by a **newer** event
+  (`WHERE event_time <= EXCLUDED.event_time`), so a late event never moves the screen backwards.
+- **Events carry absolute values** (`stock.changed`: line quantity, product total, warehouse fill), so the stream
+  keeps a compact state — the latest event per warehouse and per product — instead of summing deltas.
+- **Reads.** `dashboard` (`/v1/dashboard/summary`, `/warehouses`, `/alerts`) logs in as `dashboard_svc`
+  (SELECT only), calls no other service and applies the rights matrix of the brief.
+- **Indicators** of the role table are measured, not assumed: event → serving latency histogram
+  (`market_stream_event_latency_seconds`), data freshness (`market_dashboard_data_freshness_seconds`).
+- Delta tables stay the history (lakehouse); PostgreSQL holds only the current, small serving view.
+
+**Consequences.**
+- ➕ The two tabs show stream results with sub-10 ms API reads; the data path is the one drawn in the brief.
+- ➕ Same engine, backups and role model as the rest of volet 1; isolation is tested (`tests/test_isolation.py`).
+- ➖ PostgreSQL receives the stream's writes: fine at this scale (a few rows per batch), but a heavy stream would
+  need a dedicated store (Redis, Cassandra) — the serving tables are small and easy to move.
+- ➖ Two copies of the results (Delta for history, PostgreSQL for serving). They are written in that order of
+  priority: the screen first, the history next.
+
+---
+
+## ADR-016 — Availability: scale-out, failover and alerting
+
+**Status:** accepted
+
+**Context.** C1.4 asks to argue scalability, availability and resilience to failures. The brief's peaks (sales,
+Black Friday) are read-heavy on the catalog, and the admin role must know "within seconds" that a service or the
+Kafka flow is degraded (target: failure → alert < 10 s).
+
+**Options.**
+1. *Full HA of every component* (PostgreSQL primary + replica with Patroni, MongoDB replica set of 3, Kafka with 3
+   brokers and replication 3, two of each service). The production target, but it triples the memory of a stack
+   that must run on a jury laptop (8 GB).
+2. *Documented only.* Cheap, but nothing to show.
+3. *Prove the mechanism where it matters most, and document the rest with a concrete plan B.*
+
+**Decision.** Option 3.
+- **Scale-out + failover, live.** The catalog (stateless, read-heavy) runs as **2 replicas**
+  (`deploy.replicas: 2`, `docker compose up -d --scale catalog=3` to grow). Docker DNS returns every replica;
+  the NGINX gateway alternates between them and **replays a failed read on the other replica**
+  (`proxy_next_upstream error timeout http_502 http_503`, never for a POST). Stopping one replica during the demo
+  loses no request. Prometheus discovers replicas by DNS, one target each.
+- **Resilience inside the services** stays as in ADR-005 (timeout, retry, circuit breaker, bulkhead) and ADR-004
+  (saga + idempotency), and Orders keeps working when Kafka is down (ADR-014).
+- **Detection.** Every component is scraped every 5 s. Each service exports `service_health` (its own database
+  answers), so Prometheus tells *down* (`up == 0`) from *degraded* (`service_health == 0`). Rules in
+  `observability/prometheus/alerts.yml`: ServiceDown, ServiceDegraded, HighErrorRate (> 1 % 5xx), CircuitBreakerOpen,
+  StreamingLagHigh (> 1 000 messages), StreamingLatencyHigh (p95 > 5 s). Grafana shows one OK/DEGRADE tile per
+  component and the active alerts. Worst case failure → alert: one scrape + one evaluation = 10 s.
+- **Restarts.** Every long-running container has `restart: unless-stopped`; the streaming job resumes from its
+  checkpoints (ADR-014); bounded memory (Spark 1.5 GB, Kafka 512 MB) avoids one component starving the others.
+
+**Consequences.**
+- ➕ Availability is shown, not only claimed: a replica stopped live, the screen keeps working, the alert fires.
+- ➖ Single PostgreSQL, single MongoDB, single Kafka broker remain single points of failure. *Plan B, in this order:*
+  PostgreSQL streaming replica + Patroni (the services only need `POSTGRES_HOST` to change); MongoDB replica set
+  (3 members, `w: majority`); Kafka 3 brokers with `replication.factor=3`, `min.insync.replicas=2` (the producer
+  already uses `acks=all`); the streaming checkpoint on shared storage (S3) instead of a local volume.
+- ➖ No Alertmanager: alerts are visible in Prometheus and Grafana but not pushed (mail, chat). Adding it is a
+  configuration change, not a code change.
