@@ -1,61 +1,89 @@
-# Market — microservices
+# Market — data platform for an e-commerce retailer
 
-Four data-oriented services for the Market e-commerce platform. Design decisions are in **[docs/ADR.md](docs/ADR.md)**.
+End-to-end prototype for the Bloc 1 project (MS Data & Generative AI Engineering): transactional storage
+(PostgreSQL + MongoDB), a lakehouse (S3 + Spark + Delta), microservices behind an API gateway (REST + GraphQL),
+and a real-time pipeline (Kafka + Spark Structured Streaming) feeding a 5-tab operations console.
 
-| Service | Port | Data | API | Calls |
-|---------|------|------|-----|-------|
-| **orders** | 8001 | PostgreSQL `orders` | REST `/v1/orders`, `/v1/customers` | catalog, inventory, payments |
-| **inventory** | 8002 | PostgreSQL `inventory` | REST `/v1/inventory`, `/v1/warehouses`, `/v1/reservations` | – |
-| **payments** | 8003 | PostgreSQL `payments` | REST `/v1/payments` (refuses > 200 €) | – |
-| **catalog** | 8004 | MongoDB `catalog` | GraphQL `/v1/graphql` | – |
+- **Architecture and diagrams:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (with a table mapping each competence of the grid to the code)
+- **Decisions (ADR-001 … 017):** [docs/ADR.md](docs/ADR.md)
+- **Volet 1 proofs (EXPLAIN, partitions, backups):** [docs/VOLET1_PREUVES.md](docs/VOLET1_PREUVES.md)
+- **Data catalog (generated):** [docs/DATA_CATALOG.md](docs/DATA_CATALOG.md)
 
-Every service exposes `/health`, `/metrics` (Prometheus) and `/docs` (Swagger).
-API contracts: `services/<svc>/openapi.json` and `services/catalog/schema.graphql`.
+## Run it — one command
 
-## Run
-
-```bash
-cp .env.exemple .env          # then change the passwords and JWT_SECRET
-docker compose up --build
-```
-
-> The DB init scripts only run on an **empty** volume. If you started the databases before this change,
-> run `docker compose down -v` once.
-
-Open the frontend at **http://localhost:3000**. It provides the overview, orders, catalog, logistics
-and service-health pages. The UI reads the existing REST and GraphQL APIs and refreshes data every
-30 seconds. Kafka, Grafana and a dedicated login service are not part of the current compose setup;
-the interface reports them as unavailable rather than displaying sample data.
-
-To sign in to the frontend, generate a local demo token and paste it into the login dialog:
+Requirements: Docker with **at least 6 GB of RAM** for Docker (8 GB machine). Memory is bounded per component
+(Spark 1.5 GB, Kafka 512 MB, MongoDB cache 256 MB); run **one Spark batch job at a time**.
 
 ```bash
-docker compose exec orders python -m common.devtoken analyst
+cp .env.exemple .env        # change every password, JWT_SECRET and PSEUDO_SALT
+docker compose up -d --build
+python3 scripts/demo.py seed   # 4 products with different attributes + stock in both warehouses
 ```
 
-The JWT is kept in the current browser tab's session storage. Use `admin` instead of `analyst` for
-the admin role. The backend remains responsible for validating the token and authorizing each API call.
+Then open **http://localhost:3000** and sign in with a seeded account (passwords are the `SEED_*` values of `.env`):
 
-For direct API requests, get a token as follows:
+| Account | Role | Sees |
+|---|---|---|
+| `admin@market.test` | admin | everything, user and role management |
+| `catalog@market.test` | catalog_manager | overview, catalog (create / edit / archive products) |
+| `lea@market.test` | analyst | read-only: overview, orders, catalog, logistics, observability |
+| `karim@market.test` | logistics | overview, orders, catalog, logistics (adjust stock) |
+
+> Init scripts only run on an **empty** volume. After pulling schema changes: `docker compose down -v`.
+
+### What runs where
+
+| URL | What |
+|---|---|
+| http://localhost:3000 | Operations console + **API gateway** (`/api/<service>/…` → `/v1/…`, JWT checked, rate-limited) |
+| http://localhost:3001 | Grafana — dashboards *Market - Vue d'ensemble* and *Market - Temps reel* |
+| http://localhost:9090/alerts | Prometheus alert rules |
+| http://localhost:16686 | Jaeger — one order = one trace across services |
+| http://localhost:8090 | Kafka UI — topics `market.orders`, `market.stock` |
+| http://localhost:9001 | RustFS console — buckets `raw`, `staging`, `curated`, `consumption` |
+| http://localhost:8001…8007 | services directly (`/docs` = Swagger), for development only |
+
+| Service | Data | API | Calls |
+|---|---|---|---|
+| **orders** | PostgreSQL `orders` | REST `/v1/orders`, `/v1/customers` | catalog, inventory, payments; publishes `market.orders` |
+| **inventory** | PostgreSQL `inventory` | REST `/v1/inventory`, `/v1/warehouses`, `/v1/reservations` | publishes `market.stock` |
+| **payments** | PostgreSQL `payments` | REST `/v1/payments` (refuses > 200 €) | – |
+| **catalog** ×2 | MongoDB `catalog` | GraphQL `/v1/graphql` | – |
+| **auth** | PostgreSQL `auth` | REST `/v1/auth/login`, `/refresh`, `/me`, `/users`, `/users/{id}/roles` | – |
+| **dashboard** | PostgreSQL `analytics` (read-only) | REST `/v1/dashboard/summary`, `/warehouses`, `/alerts` | – |
+| **streaming** | Kafka → `analytics` + lake | Prometheus metrics on `:8008` | – |
+
+Contracts: `services/<svc>/openapi.json` (REST, checked by tests) and `services/catalog/schema.graphql` (schema-first).
+
+## Demo for the jury
+
+Every step goes through the gateway, like the UI (`scripts/demo.py`, standard library only).
+
+| # | Show | Command / action | Grid |
+|---|---|---|---|
+| 1 | Paid orders appear on the Overview (figures from Kafka → Spark) | `python3 scripts/demo.py orders 5` | C2.2 |
+| 2 | Saga: refused payment, stock given back, then a payment-failure alert on screen | `python3 scripts/demo.py fail 3` | C2.1, C2.2 |
+| 3 | Warehouse ≥ 90 %: *Saturation proche* + alert, low stock alert | `python3 scripts/demo.py saturate` · `lowstock` | C2.2, C1.3 |
+| 4 | RBAC: 401 without token, 403 with the wrong role, 201 with the right one | `python3 scripts/demo.py rbac` | C2.1 |
+| 5 | Catalog: create a product in the form (different attributes), find it in GraphQL | UI → Catalogue → *Nouveau produit* | C1.2, C2.1 |
+| 6 | Stream crash and restart without loss or double count | `docker compose stop streaming` → `demo.py fail 4` → `docker compose start streaming` | C2.2 |
+| 7 | Circuit breaker opens, alert in Grafana < 10 s | `docker compose stop inventory` → `demo.py orders 3` → 503 then `circuit open` | C1.4 |
+| 8 | Failover: stop one catalog replica, the catalog tab keeps working | `docker stop $(docker compose ps -q catalog \| head -1)` | C1.4 |
+| 9 | Lake: 4 zones, quality report, data catalog, time travel | `docker compose run --rm lake-consumption` then `docker compose run --rm lake-time-travel curated/orders` | C1.3, C2.3 |
+| 10 | Pipeline performance (event → screen latency) | `python3 scripts/measure_latency.py` + Grafana *Temps reel* | C2.4 |
+
+Idempotency: post the same order twice with the same `Idempotency-Key` → same order id, stock reserved once.
+
+### Batch lake jobs (on demand)
 
 ```bash
-TOKEN=$(docker compose exec -T orders python -m common.devtoken admin)
-H="Authorization: Bearer $TOKEN"
-
-curl -s localhost:8004/v1/graphql -H "$H" -H 'Content-Type: application/json' -d '{"query":
-  "mutation { createProduct(input: {productId: 1, name: \"Casque\", category: \"audio\", priceCents: 7990, attributes: {battery_hours: 30}}) { productId } }"}'
-curl -s -X PUT localhost:8002/v1/inventory/1 -H "$H" -H 'Content-Type: application/json' -d '{"warehouse_id": 1, "quantity": 10}'
-curl -s localhost:8001/v1/orders -H "$H" -H 'Idempotency-Key: demo-1' -H 'Content-Type: application/json' \
-     -d '{"customer_id": 1, "items": [{"product_id": 1, "quantity": 2}]}'      # -> "status": "paid"
+docker compose run --rm lake-consumption     # runs extract -> staging -> curated -> consumption, then the catalog
+docker compose run --rm lake-time-travel curated/orders --restore 0
 ```
-
-Demos for the jury:
-- **Saga:** order 3 × 79.90 € (> 200 €) → `payment_failed`, and the stock is back (`GET /v1/inventory/1`).
-- **Circuit breaker:** `docker compose stop inventory`, then post orders → 503, and from the second order on `circuit open` (no order even written). `circuit_breaker_state{dependency="inventory"} 2` shows in `localhost:8001/metrics`.
-- **Idempotency:** post the same order twice with the same `Idempotency-Key` → same order id, stock reserved once.
-- **RBAC:** a token from `devtoken analyst` on `POST /v1/orders` → 403. No token → 401.
 
 ## Rights matrix
+
+L = read, E = write, – = 403. Enforced by each service (`require_roles`), GraphQL per resolver.
 
 | Action | admin | catalog_manager | analyst | logistics | service_account |
 |---|:-:|:-:|:-:|:-:|:-:|
@@ -69,116 +97,32 @@ Demos for the jury:
 | `GET /v1/inventory/{id}` | L | L | L | L | L |
 | `PUT /v1/inventory/{id}` | E | – | – | E | E |
 | `/v1/reservations*`, `/v1/payments*` | E | – | – | – | E |
+| `GET /v1/dashboard/summary`, `/alerts` | L | L | L | L | – |
+| `GET /v1/dashboard/warehouses` | L | – | L | L | – |
+| `POST /v1/auth/users`, `PUT /v1/auth/users/{id}/roles` (brief: `/v1/admin/…`) | E | – | – | – | – |
 
 ## Tests
 
 ```bash
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest
+pytest                     # services, saga, RBAC, isolation, contracts, serving layer, Mongo explain (no Docker)
 ```
 
-The tests start a **real PostgreSQL 16 and MongoDB 7 in-process** (no Docker) and apply the real `db/` init scripts.
-CI runs them on every push (`.github/workflows/ci.yml`). If you change an API, run `python scripts/export_contracts.py`.
+The tests start a **real PostgreSQL 16 and MongoDB 7 in-process** and apply the real `db/` init scripts.
+The Spark streaming tests run inside the Spark image (see `.github/workflows/ci.yml`, job `spark-tests`).
+CI runs both on every push. After an API change: `python scripts/export_contracts.py`.
 
 ## Layout
 
 ```
-services/
-  common/      auth (JWT + require_roles), resilience (retry/breaker/bulkhead), observability, db
-  orders/      main.py (API) + saga.py (order orchestration)
-  inventory/   payments/   catalog/ (schema.graphql + main.py)
-  Dockerfile   one recipe, --build-arg SERVICE=<name>
-db/            init scripts (schemas, tables, roles, seed)
-tests/         unit + API + end-to-end saga + isolation + contract tests
-docs/ADR.md    architecture decisions
+services/       common/ (JWT + RBAC, resilience, observability, events), orders/, inventory/, payments/,
+                catalog/ (schema.graphql), auth/, dashboard/ — one Dockerfile, --build-arg SERVICE=<name>
+lake/           extract/ (PG + Mongo -> raw), spark/ (staging, curated, consumption, streaming, time travel)
+db/             postgres/init, mongo/init (schemas, roles, seed) and volet1/ proofs
+frontend/       operations console + NGINX gateway config
+observability/  Prometheus (scrape + alert rules), Grafana (provisioned dashboards)
+scripts/        demo.py, measure_latency.py, export_contracts.py
+tests/          unit, API, end-to-end saga, isolation, contracts, streaming
+docs/           ARCHITECTURE, ADR, VOLET1_PREUVES, DATA_CATALOG
 ```
-
-
-should configure it(them) to spark.eventLog.gcMetrics.youngGenerationGarbageCollectors or spark.eventLog.gcMetrics.oldGenerationGarbageCollectors
-  order_items: 3 lues, 3 apres dedoublonnage, 3 gardees, 0 rejetees
-  warehouses: 2 lues, 2 apres dedoublonnage, 2 gardees, 0 rejetees
-  stock: 3 lues, 3 apres dedoublonnage, 3 gardees, 0 rejetees
-  reservations: 2 lues, 2 apres dedoublonnage, 2 gardees, 0 rejetees
-  reservation_items: 2 lues, 2 apres dedoublonnage, 2 gardees, 0 rejetees
-  payments: 2 lues, 2 apres dedoublonnage, 2 gardees, 0 rejetees
-  products: 3 lues, 3 apres dedoublonnage, 3 gardees, 0 rejetees
-26/11/16 20:25:42 WARN AbstractS3ACommitterFactory: Using standard FileOutputCommitter to commit work. This is slow and potentially unsafe.
-26/11/16 20:25:42 WARN AbstractS3ACommitterFactory: Using standard FileOutputCommitter to commit work. This is slow and potentially unsafe.
-Rapport :                                                                       
-+-----------------+---------+-----------------+---------+-------------+
-|table            |rows_read|rows_deduplicated|rows_kept|rows_rejected|
-+-----------------+---------+-----------------+---------+-------------+
-|customers        |2        |2                |2        |0            |
-|orders           |3        |3                |3        |0            |
-|order_items      |3        |3                |3        |0            |
-|warehouses       |2        |2                |2        |0            |
-|stock            |3        |3                |3        |0            |
-|reservations     |2        |2                |2        |0            |
-|reservation_items|2        |2                |2        |0            |
-|payments         |2        |2                |2        |0            |
-|products         |3        |3                |3        |0            |
-+-----------------+---------+-----------------+---------+-------------+
-
-PS C:\Users\lenovo\Desktop\Market> 
-metrics2.properties
-Tables lues dans staging : customers, orders, order_items, products, stock, warehouses, payments, reservations, reservation_items
-26/11/16 20:37:49 WARN GarbageCollectionMetrics: To enable non-built-in garbage collector(s) List(G1 Concurrent GC), usersshould configure it(them) to spark.eventLog.gcMetrics.youngGenerationGarbageCollectors or spark.eventLog.gcMetrics.oldGenerationGarbageCollectors
-Controles qualite :
-+-------------------------------+--------+----------+------+                    
-|check_name                     |severity|violations|result|
-+-------------------------------+--------+----------+------+
-|customers: id unique           |error   |0         |OK    |
-|orders: id unique              |error   |0         |OK    |
-|order_items: id unique         |error   |0         |OK    |
-|products: product_id unique    |error   |0         |OK    |
-|customers: email unique        |error   |0         |OK    |
-|orders -> customers            |error   |0         |OK    |
-|order_items -> orders          |error   |0         |OK    |
-|payments -> orders             |error   |0         |OK    |
-|stock -> warehouses            |error   |0         |OK    |
-|order_items -> products        |warn    |0         |OK    |
-|orders.total = somme des lignes|warn    |0         |OK    |
-+-------------------------------+--------+----------+------+
-
-  curated/customers: 2 lignes (delta)                                           
-  curated/orders: 3 lignes (delta)
-  curated/order_items: 3 lignes (delta)
-  curated/products: 3 lignes (delta)
-  curated/stock: 3 lignes (delta)
-  curated/warehouses: 2 lignes (delta)
-  curated/payments: 2 lignes (delta)
-  curated/reservations: 2 lignes (delta)
-  curated/reservation_items: 2 lignes (delta)
-26/11/16 20:38:09 WARN AbstractS3ACommitterFactory: Using standard FileOutputCommitter to commit work. This is slow and potentially unsafe.
-26/11/16 20:38:09 WARN AbstractS3ACommitterFactory: Using standard FileOutputCommitter to commit work. This is slow and potentially unsafe.
-Termine.                                                                        
-PS C:\Users\lenovo\Desktop\Market> 
-
-ationGarbageCollectors
-26/11/16 20:45:17 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
-                                                                                
---- consumption/sales_daily
-+----------+------------+----------------+-------------+-------------+----------------+
-|order_date|orders_total|orders_completed|orders_failed|revenue_euros|avg_basket_euros|
-+----------+------------+----------------+-------------+-------------+----------------+
-|2026-11-16|3           |1               |2            |159.8        |159.8           |
-+----------+------------+----------------+-------------+-------------+----------------+
-
-                                                                                
---- consumption/sales_by_category
-+--------+----------+------------+-------------+                                
-|category|units_sold|orders_count|revenue_euros|
-+--------+----------+------------+-------------+
-|audio   |2         |1           |159.8        |
-+--------+----------+------------+-------------+
-
-                                                                                
---- consumption/stock_by_warehouse
-+------------+----------+--------------+--------------+--------------+-------------+
-|warehouse_id|warehouse |capacity_units|units_in_stock|products_count|fill_rate_pct|
-+------------+----------+--------------+--------------+--------------+-------------+
-|1           |Paris-Nord|10000         |66            |3             |0.7          |
-|2           |Lyon-Est  |5000          |0             |0             |0.0          |
-+------------+----------+--------------+--------------+--------------+-------------+
-
