@@ -35,9 +35,15 @@ services:
   inventory:
     build: { context: ./services, args: { SERVICE: inventory } }
     env_file: .env
-    environment: { POSTGRES_HOST: postgres, OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318 }
+    environment:
+      POSTGRES_HOST: postgres
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SERVICE_NAME: inventory-svc
     ports: ["8002:8000"]
-    depends_on: { postgres: { condition: service_healthy } }
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }  # le topic market.stock existe avant la photo initiale
     restart: unless-stopped
 
   payments:
@@ -66,6 +72,7 @@ services:
       PAYMENTS_URL: http://payments:8000
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SERVICE_NAME: orders-svc
     ports: ["8001:8000"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -172,11 +179,19 @@ services:
       retries: 15
       start_period: 20s
 
-  # Cree le topic des commandes : 3 partitions, cle = order_id (tous les evenements d'une commande restent dans l'ordre)
+  # Cree les topics. market.orders : cle = order_id (les evenements d'une commande restent dans l'ordre).
+  # market.stock : cle = warehouse_id (un entrepot = une partition, son etat reste ordonne).
   kafka-init:
     image: apache/kafka:3.9.1
     depends_on: { kafka: { condition: service_healthy } }
-    entrypoint: ["/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "market.orders", "--partitions", "3", "--replication-factor", "1"]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        for topic in market.orders market.stock; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+            --topic $$topic --partitions 3 --replication-factor 1
+        done
     restart: "no"
 
   # Interface web pour Kafka : topics, messages, partitions, lag. http://localhost:8090
