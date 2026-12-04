@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lake", "spark"
 from pyspark.sql import SparkSession, functions as F  # noqa: E402
 
 import stream_orders as so  # noqa: E402
+from stream_metrics import kafka_lag  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -83,4 +84,19 @@ def test_kafka_lag_from_progress():
     class P:
         sources = [Src()]
 
-    assert so.kafka_lag(P()) == 4
+    assert kafka_lag(P()) == 4
+
+
+def test_alert_rows_for_the_serving_layer():
+    w = {"window_start": "t", "amount_cents": 75000}
+    rows = [{**w, "status": "payment_failed", "orders": 3}, {**w, "status": "pending", "orders": 12},
+            {**w, "status": "paid", "orders": 50}, {**w, "status": "payment_failed", "orders": 1}]
+    alerts = so.alert_rows(rows, failure_threshold=3, spike_threshold=10)
+    assert [(a["alert_type"], a["value"]) for a in alerts] == [("payment_failure_spike", 3), ("order_spike", 12)]
+    assert all(a["entity"] == "orders" and a["window_start"] == "t" for a in alerts)
+
+
+def test_window_keeps_the_last_event_time_for_latency(spark, tmp_path):
+    res = run(spark, tmp_path, [[ev(1, "paid", "2026-11-19T20:00:10Z"), ev(2, "paid", "2026-11-19T20:00:50Z")]])
+    (row,) = res.values()
+    assert row["last_event_at"].second == 50
