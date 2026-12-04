@@ -19,6 +19,7 @@ services:
     image: mongo:7
     container_name: market-mongo
     restart: unless-stopped
+    command: ["--wiredTigerCacheSizeGB", "0.25"]   # par defaut ~50 % de la RAM : trop pour un poste de dev
     env_file: .env
     ports:
       - "27017:27017"
@@ -178,6 +179,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
     volumes:
       - kafka_data:/var/lib/kafka/data
     healthcheck:
@@ -211,6 +213,7 @@ services:
       KAFKA_CLUSTERS_0_NAME: market
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
       DYNAMIC_CONFIG_ENABLED: "false"
+      JAVA_OPTS: "-Xmx256m"
     ports: ["8090:8080"]
     depends_on: { kafka: { condition: service_healthy } }
 
@@ -267,6 +270,7 @@ services:
   #   docker compose run --rm lake-staging
   lake-staging:
     build: ./lake/spark
+    mem_limit: 1536m   # JVM Spark (driver 768m) + Python
     container_name: market-lake-staging
     env_file: .env
     environment:
@@ -283,6 +287,7 @@ services:
   #   Arret volontaire pour la demo de panne :  docker compose stop streaming   puis   docker compose start streaming
   streaming:
     build: ./lake/spark
+    mem_limit: 1536m   # JVM Spark (driver 768m) + Python
     container_name: market-streaming
     command: ["python", "streaming.py"]
     env_file: .env
@@ -303,6 +308,7 @@ services:
   #   docker compose run --rm lake-curated
   lake-curated:
     build: ./lake/spark
+    mem_limit: 1536m   # JVM Spark (driver 768m) + Python
     container_name: market-lake-curated
     command: ["python", "curated.py"]
     env_file: .env
@@ -318,6 +324,7 @@ services:
   #   docker compose run --rm lake-consumption
   lake-consumption:
     build: ./lake/spark
+    mem_limit: 1536m   # JVM Spark (driver 768m) + Python
     container_name: market-lake-consumption
     command: ["python", "consumption.py"]
     env_file: .env

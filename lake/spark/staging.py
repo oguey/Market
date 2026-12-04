@@ -21,7 +21,10 @@ EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 
 def build_spark(app_name="market-raw-to-staging", extra_conf=None, uris=None):
-    builder = SparkSession.builder.appName(app_name)
+    # Memoire bornee : un poste de 8 Go doit pouvoir faire tourner toute la plateforme (une JVM Spark a la fois).
+    builder = (SparkSession.builder.appName(app_name)
+               .config("spark.driver.memory", os.getenv("SPARK_DRIVER_MEMORY", "768m"))
+               .config("spark.ui.enabled", "false"))
     for key, value in (extra_conf or {}).items():
         builder = builder.config(key, value)
     if any(u.startswith("s3a://") for u in (uris or (RAW, STAGING))):
