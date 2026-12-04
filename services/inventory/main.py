@@ -1,15 +1,17 @@
 """Inventory service — stock per warehouse, reservation / release / confirm (saga steps)."""
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Response
 from psycopg import errors
 from pydantic import BaseModel, Field
 
-from common import observability
+from common import events, observability
 from common.auth import require_roles
 from common.db import dsn_for, make_pool, ping
 
 SATURATION_THRESHOLD = 0.90
+log = logging.getLogger("inventory")
 
 
 class StockIn(BaseModel):
@@ -64,13 +66,52 @@ def _reservation(conn, order_id: int) -> dict | None:
     return head
 
 
+# State of (product, warehouse) lines after a change, with the totals the stream needs (see events.stock_event).
+_STOCK_STATE = """
+    SELECT s.product_id, w.id AS warehouse_id, COALESCE(s.quantity, 0) AS quantity,
+           COALESCE((SELECT SUM(t.quantity) FROM inventory.stock t WHERE t.product_id = s.product_id), 0)::int
+               AS product_total,
+           COALESCE((SELECT SUM(t.quantity) FROM inventory.stock t WHERE t.warehouse_id = w.id), 0)::int
+               AS stored_units,
+           w.capacity_units
+    FROM inventory.warehouses w LEFT JOIN inventory.stock s ON s.warehouse_id = w.id"""
+
+
+def _stock_state(conn, pairs: list[tuple[int, int]]) -> list[dict]:
+    if not pairs:
+        return []
+    products, warehouses = zip(*pairs)
+    return conn.execute(_STOCK_STATE + " WHERE (s.product_id, s.warehouse_id) IN "
+                        "(SELECT * FROM unnest(%s::int[], %s::int[])) ORDER BY w.id, s.product_id",
+                        (list(products), list(warehouses))).fetchall()
+
+
+def _reserved_pairs(conn, order_id: int) -> list[tuple[int, int]]:
+    rows = conn.execute("SELECT product_id, warehouse_id FROM inventory.reservation_items WHERE order_id = %s",
+                        (order_id,)).fetchall()
+    return [(r["product_id"], r["warehouse_id"]) for r in rows]
+
+
+def publish_snapshot(pool) -> int:
+    """Publishes the state of every stock line (and of empty warehouses), so the stream can rebuild its view."""
+    with pool.connection() as conn:
+        rows = conn.execute(_STOCK_STATE + " ORDER BY w.id, s.product_id").fetchall()
+    events.publish_stock(rows, "snapshot")
+    return len(rows)
+
+
 def create_app(dsn: str | None = None) -> FastAPI:
     pool = make_pool(dsn or dsn_for("inventory_svc", "INVENTORY_DB_PASSWORD"))
 
     @asynccontextmanager
     async def lifespan(_):
         pool.open()
+        try:
+            publish_snapshot(pool)  # best effort: no-op without Kafka, never blocks the start
+        except Exception as exc:
+            log.warning("stock snapshot not published: %s", exc)
         yield
+        events.flush()
         pool.close()
 
     app = FastAPI(title="Market - Inventory", version="1.0.0", lifespan=lifespan)
@@ -107,9 +148,16 @@ def create_app(dsn: str | None = None) -> FastAPI:
                     """INSERT INTO inventory.stock (product_id, warehouse_id, quantity) VALUES (%s, %s, %s)
                        ON CONFLICT (product_id, warehouse_id) DO UPDATE SET quantity = EXCLUDED.quantity""",
                     (product_id, body.warehouse_id, body.quantity))
+                changed = _stock_state(conn, [(product_id, body.warehouse_id)])
         except errors.ForeignKeyViolation:
             raise HTTPException(404, "warehouse not found")
+        events.publish_stock(changed, "set")  # after the commit: never announce a change that was rolled back
         return get_stock(product_id)
+
+    @app.post("/v1/inventory/snapshot", tags=["stock"], status_code=202)
+    def snapshot(_=Depends(require_roles("admin"))):
+        """Re-publishes the whole stock state on Kafka (after a reset of the streaming job, for example)."""
+        return {"published": publish_snapshot(pool)}
 
     @app.post("/v1/reservations", response_model=Reservation, status_code=201, tags=["reservations"],
               responses={200: {"description": "Already reserved (idempotent replay)"},
@@ -127,6 +175,7 @@ def create_app(dsn: str | None = None) -> FastAPI:
             if not created:
                 response.status_code = 200
                 return _reservation(conn, body.order_id)
+            changed = []
 
             for product_id in sorted(wanted):  # fixed lock order -> no deadlock between orders
                 rows = conn.execute(
@@ -145,9 +194,13 @@ def create_app(dsn: str | None = None) -> FastAPI:
                     missing -= take
                     if not missing:
                         break
-            return _reservation(conn, body.order_id)
+            result = _reservation(conn, body.order_id)
+            changed = _stock_state(conn, _reserved_pairs(conn, body.order_id))
+        events.publish_stock(changed, "reserved")
+        return result
 
     def _transition(order_id: int, target: str) -> dict:
+        changed = []
         with pool.connection() as conn, conn.transaction():
             current = conn.execute("SELECT status FROM inventory.reservations WHERE order_id = %s FOR UPDATE",
                                    (order_id,)).fetchone()
@@ -163,9 +216,12 @@ def create_app(dsn: str | None = None) -> FastAPI:
                        FROM inventory.reservation_items ri
                        WHERE ri.order_id = %s AND s.product_id = ri.product_id
                          AND s.warehouse_id = ri.warehouse_id""", (order_id,))
+                changed = _stock_state(conn, _reserved_pairs(conn, order_id))
             conn.execute("UPDATE inventory.reservations SET status = %s, updated_at = now() "
                          "WHERE order_id = %s", (target, order_id))
-            return _reservation(conn, order_id)
+            result = _reservation(conn, order_id)
+        events.publish_stock(changed, "released")
+        return result
 
     @app.get("/v1/reservations/{order_id}", response_model=Reservation, tags=["reservations"])
     def get_reservation(order_id: int, _=Depends(saga)):

@@ -138,6 +138,31 @@
         }
       }
     },
+    "/v1/inventory/snapshot": {
+      "post": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Snapshot",
+        "description": "Re-publishes the whole stock state on Kafka (after a reset of the streaming job, for example).",
+        "operationId": "snapshot_v1_inventory_snapshot_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/reservations": {
       "post": {
         "tags": [
