@@ -6,13 +6,91 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "10s",
   "time": {
     "from": "now-30m",
     "to": "now"
   },
   "panels": [
+    {
+      "id": 20,
+      "type": "stat",
+      "title": "Etat des services (OK / DEGRADE)",
+      "description": "1 tuile par composant : passerelle, microservices, pipeline Kafka -> Spark. DEGRADE si le processus ne repond plus (up = 0) ou si sa base ne repond plus (service_health = 0). Collecte toutes les 5 s.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "(min by (svc) (up{job=~\"market-.*\"}) == 0) or min by (svc) (label_replace(service_health, \"svc\", \"$1\", \"service\", \"(.*)\")) or min by (svc) (up{job=~\"market-.*\"})",
+          "legendFormat": "{{svc}}",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "vertical",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DEGRADE",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "OK",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "DEGRADE"
+        },
+        "overrides": []
+      }
+    },
     {
       "id": 1,
       "title": "Services en ligne",
@@ -23,7 +101,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 6,
         "w": 6,
         "h": 4
       },
@@ -73,7 +151,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 0,
+        "y": 6,
         "w": 6,
         "h": 4
       },
@@ -106,7 +184,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 0,
+        "y": 6,
         "w": 6,
         "h": 4
       },
@@ -157,7 +235,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 0,
+        "y": 6,
         "w": 6,
         "h": 4
       },
@@ -189,7 +267,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 10,
         "w": 12,
         "h": 8
       },
@@ -222,7 +300,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 4,
+        "y": 10,
         "w": 12,
         "h": 8
       },
@@ -256,7 +334,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 18,
         "w": 12,
         "h": 8
       },
@@ -289,7 +367,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 12,
+        "y": 18,
         "w": 12,
         "h": 8
       },
@@ -322,7 +400,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 26,
         "w": 12,
         "h": 7
       },
@@ -374,7 +452,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 20,
+        "y": 26,
         "w": 12,
         "h": 7
       },
@@ -395,6 +473,66 @@
       },
       "options": {},
       "description": "Nombre d'appels sur la derniere heure."
+    },
+    {
+      "id": 21,
+      "type": "table",
+      "title": "Alertes actives (regles Prometheus)",
+      "description": "Regles dans observability/prometheus/alerts.yml : ServiceDown, ServiceDegraded, HighErrorRate, CircuitBreakerOpen, StreamingLagHigh, StreamingLatencyHigh.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "ALERTS{alertstate=\"firing\"}",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "alertstate": true,
+              "instance": true,
+              "job": true
+            },
+            "renameByName": {
+              "alertname": "Alerte",
+              "svc": "Composant",
+              "service": "Service",
+              "severity": "Gravite",
+              "dependency": "Dependance",
+              "query": "Requete"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Aucune alerte active"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      }
     }
   ],
   "templating": {

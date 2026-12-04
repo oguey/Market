@@ -122,9 +122,17 @@ services:
       - --storage.tsdb.retention.time=7d
     volumes:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
     ports:
       - "9090:9090"
+
+  # Metriques de la passerelle NGINX (connexions actives, requetes) lues sur /stub_status.
+  gateway-exporter:
+    image: nginx/nginx-prometheus-exporter:1.4.2
+    command: ["--nginx.scrape-uri=http://frontend:8081/stub_status"]
+    depends_on: [frontend]
+    restart: unless-stopped
 
   grafana:
     image: grafana/grafana:12.1.0
