@@ -6,7 +6,7 @@ const ACCESS = {
   analyst:         { pages: ["overview", "orders", "catalog", "logistics", "observability"], catalogWrite: false, deleteProduct: false, stockEdit: false },
   logistics:       { pages: ["overview", "orders", "catalog", "logistics"],                  catalogWrite: false, deleteProduct: false, stockEdit: true }
 };
-const LOADERS = { orders: "loadOrders", logistics: "loadWarehouses", observability: "loadHealth" };
+const LOADERS = { overview: "loadSummary", orders: "loadOrders", logistics: "loadWarehouses" };
 
 function userRoles() {
   try { return decodeClaims(state.token).roles; } catch { return []; }
@@ -49,6 +49,7 @@ refreshAll = async function (forceCatalog = false) {
   const jobs = [loadCatalog(forceCatalog)];
   for (const [page, fn] of Object.entries(LOADERS)) if (canPage(page)) jobs.push(window[fn]());  // pas d'appel interdit : pas de 403 inutiles
   const results = await Promise.allSettled(jobs);
+  if (canPage("observability")) results.push(...await Promise.allSettled([loadHealth()]));  // apres le resume : la carte pipeline utilise sa fraicheur
   const failures = results.filter((result) => result.status === "rejected");
   if (failures.length) showDataError(`Certaines données n’ont pas pu être chargées : ${failures.map((r) => r.reason.message).join(" · ")}`);
   $("#last-updated").textContent = `Mis à jour à ${new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date())}`;
@@ -155,8 +156,8 @@ async function deleteProduct(id) {
 }
 function editStock(id) {
   const stock = state.stock.get(id);
-  const options = (state.warehouses.length ? state.warehouses : [{ id: 1, name: "Entrepôt 1" }])
-    .map((w) => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join("");
+  const options = (state.warehouses.length ? state.warehouses : [{ warehouse_id: 1, warehouse_name: "Entrepôt 1" }])
+    .map((w) => `<option value="${w.warehouse_id}">${escapeHtml(w.warehouse_name || `Entrepôt ${w.warehouse_id}`)}</option>`).join("");
   openDialog(`Stock du produit #${id}`,
     `<p class="auth-intro">Stock total actuel : ${stock ? number(stock.total) : "—"}. Indiquez la quantité disponible dans un entrepôt.</p>
      <label class="field-label" for="a-wh">Entrepôt</label><select id="a-wh" name="warehouse">${options}</select>` +
@@ -279,8 +280,6 @@ function buildExtraPages() {
     const html = `<article class="panel full-panel" id="tool-links"><div class="panel-heading"><div><h2>Outils d'observabilité</h2><p>Ouverts dans un nouvel onglet</p></div></div><div class="tool-grid">${links.map(([n, port, d]) => `<a class="tool-card" href="http://${host}:${port}" target="_blank" rel="noopener"><strong>${n}</strong><span>${d}</span><small>:${port}</small></a>`).join("")}</div></article>`;
     if (note) { note.insertAdjacentHTML("beforebegin", html); note.remove(); } else $("#page-observability").insertAdjacentHTML("beforeend", html);
   }
-  const lnote = $("#page-logistics .logistics-note span:last-child");
-  if (lnote) lnote.textContent = "Le taux de remplissage et le statut sont calculés par le service Inventory. Les données sont relues toutes les 30 secondes ; le flux temps réel des commandes (Kafka + Spark) est visible dans Grafana.";
 }
 const _applyAccess = applyAccess;
 applyAccess = function () {
@@ -303,7 +302,7 @@ function renderStockPanel() {
     $("#warehouse-grid").insertAdjacentHTML("afterend", `<article class="panel table-panel full-panel" id="stock-panel" style="margin-top:17px"><div class="panel-heading"><div><h2>Stocks par produit</h2><p>Quantités par entrepôt (service Inventory)</p></div></div><div class="table-wrap"><table><thead><tr><th>PRODUIT</th><th>TOTAL</th><th>PAR ENTREPÔT</th><th></th></tr></thead><tbody id="stock-table"></tbody></table></div></article>`);
   }
   const edit = allowed("stockEdit");
-  const names = new Map(state.warehouses.map((w) => [w.id, w.name]));
+  const names = new Map(state.warehouses.map((w) => [w.warehouse_id, w.warehouse_name]));
   $("#stock-table").innerHTML = state.products.length ? state.products.map((p) => {
     const s = state.stock.get(p.productId);
     const detail = s && s.warehouses.length ? s.warehouses.map((w) => `${escapeHtml(names.get(w.warehouse_id) || `Entrepôt ${w.warehouse_id}`)} : ${number(w.quantity)}`).join(" · ") : "Aucun stock";

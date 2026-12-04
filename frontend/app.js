@@ -1,5 +1,12 @@
-const SERVICES = ["orders", "inventory", "payments", "catalog", "auth"];
-const SERVICE_NAMES = { orders: "Commandes", inventory: "Stocks", payments: "Paiements", catalog: "Catalogue", auth: "Authentification" };
+const SERVICES = ["orders", "inventory", "payments", "catalog", "auth", "dashboard"];
+const SERVICE_NAMES = { orders: "Commandes", inventory: "Stocks", payments: "Paiements", catalog: "Catalogue", auth: "Authentification", dashboard: "Tableau de bord" };
+const ALERT_LABELS = {
+  payment_failure_spike: ["warning", "€", "Pic d’échecs de paiement"],
+  order_spike: ["info", "↗", "Pic de commandes"],
+  warehouse_saturation: ["danger", "!", "Entrepôt proche de la saturation"],
+  out_of_stock: ["danger", "!", "Produit en rupture de stock"],
+  low_stock: ["warning", "↓", "Stock bientôt épuisé"]
+};
 const state = {
   token: sessionStorage.getItem("market-token") || "",
   refreshToken: sessionStorage.getItem("market-refresh") || "",
@@ -9,6 +16,7 @@ const state = {
   products: [],
   stock: new Map(),
   warehouses: [],
+  summary: null,
   health: {},
   previousMetrics: {},
   lastScrapeAt: 0,
@@ -187,23 +195,28 @@ function renderOrders() {
   $("#orders-footer").textContent = `${number(orders.length)} commande${orders.length > 1 ? "s" : ""} affichée${orders.length > 1 ? "s" : ""} · maximum 200`;
 }
 
-function getTodayOrders() {
-  return state.orders.filter((order) => isToday(order.created_at));
+function alertText(alert) {  // productName() is defined in actions.js
+  const match = /^product:(\d+)$/.exec(alert.entity);
+  if (!match) return alert.detail || alert.entity;
+  return `${productName(Number(match[1]))} · ${alert.value} unité${alert.value === 1 ? "" : "s"} restante${alert.value === 1 ? "" : "s"}`;
 }
 
+// Every figure of this tab comes from GET /v1/dashboard/summary: Kafka -> Spark Structured Streaming -> analytics.
 function renderOverview() {
-  const orders = getTodayOrders();
-  const successful = orders.filter((order) => ["paid", "preparing", "delivered"].includes(order.status));
-  const revenue = successful.reduce((total, order) => total + order.total_cents, 0);
-  $("#metric-orders").textContent = number(orders.length);
-  $("#metric-revenue").textContent = money(revenue);
-  $("#metric-basket").textContent = successful.length ? money(Math.round(revenue / successful.length)) : money(0);
-  const full = state.warehouses.filter((warehouse) => warehouse.fill_rate >= .9).length;
-  $("#metric-warehouses").textContent = state.warehouses.length ? `${full} / ${state.warehouses.length}` : "—";
-  $("#chart-total").textContent = number(orders.length);
+  const summary = state.summary;
+  $("#metric-orders").textContent = summary ? number(summary.orders) : "—";
+  $("#metric-revenue").textContent = summary ? money(summary.revenue_cents) : "—";
+  $("#metric-basket").textContent = summary ? money(summary.avg_basket_cents) : "—";
+  $("#metric-stockout").textContent = summary ? `${(summary.out_of_stock_rate * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %` : "—";
+  $("#chart-total").textContent = summary ? number(summary.orders) : "—";
+  $("#stream-freshness").textContent = summary?.freshness_seconds == null
+    ? "En attente du premier calcul Spark"
+    : `Spark Streaming · calculé il y a ${Math.round(summary.freshness_seconds)} s`;
 
-  const hours = Array.from({ length: 12 }, (_, index) => index + 8);
-  const counts = hours.map((hour) => orders.filter((order) => new Date(order.created_at).getHours() === hour).length);
+  const byHour = new Map((summary?.hourly || []).map((item) => [new Date(item.hour).getHours(), item.orders]));
+  const current = new Date().getHours();
+  const hours = Array.from({ length: 12 }, (_, index) => (current - 11 + index + 24) % 24);
+  const counts = hours.map((hour) => byHour.get(hour) || 0);
   const max = Math.max(1, ...counts);
   $("#orders-chart").innerHTML = hours.map((hour, index) => {
     const count = counts[index], height = Math.max(3, Math.round((count / max) * 86));
@@ -213,21 +226,20 @@ function renderOverview() {
 }
 
 function renderAlerts() {
-  const alerts = [];
-  for (const warehouse of state.warehouses.filter((item) => item.fill_rate >= .9)) {
-    alerts.push({ type: "danger", icon: "!", title: `Entrepôt proche de la saturation`, detail: `${warehouse.name} · ${Math.round(warehouse.fill_rate * 100)} % de remplissage` });
-  }
-  for (const product of state.products) {
-    const stock = state.stock.get(product.productId);
-    if (stock && stock.total <= 5) alerts.push({ type: stock.total === 0 ? "danger" : "warning", icon: stock.total === 0 ? "!" : "↓", title: stock.total === 0 ? "Produit en rupture de stock" : "Stock bientôt épuisé", detail: `${product.name} · ${stock.total} unité${stock.total === 1 ? "" : "s"} restante${stock.total === 1 ? "" : "s"}` });
-  }
-  for (const order of getTodayOrders().filter((item) => item.status === "payment_failed")) {
-    alerts.push({ type: "warning", icon: "€", title: "Échec de paiement", detail: `Commande #MK-${String(order.id).padStart(5, "0")}` });
+  const alerts = (state.summary?.alerts || []).map((alert) => {
+    const [type, icon, title] = ALERT_LABELS[alert.alert_type] || ["info", "i", alert.alert_type];
+    return { type, icon, title, detail: `${alertText(alert)} · ${formatDate(alert.detected_at)}` };
+  });
+  const alerted = new Set((state.summary?.alerts || []).map((alert) => alert.entity));
+  for (const item of state.summary?.low_stock || []) {  // products under the threshold without a recent alert
+    if (alerted.has(`product:${item.product_id}`)) continue;
+    const [type, icon, title] = ALERT_LABELS[item.product_total === 0 ? "out_of_stock" : "low_stock"];
+    alerts.push({ type, icon, title, detail: alertText({ entity: `product:${item.product_id}`, value: item.product_total }) });
   }
   $("#alert-count").textContent = alerts.length;
   $("#alert-list").innerHTML = alerts.length
-    ? alerts.slice(0, 5).map((alert) => `<div class="alert-item"><span class="alert-indicator ${alert.type}">${alert.icon}</span><div class="alert-copy"><strong>${escapeHtml(alert.title)}</strong><span>${escapeHtml(alert.detail)}</span></div></div>`).join("")
-    : '<div class="empty-state compact">Aucune alerte détectée à partir des données disponibles.</div>';
+    ? alerts.slice(0, 6).map((alert) => `<div class="alert-item"><span class="alert-indicator ${alert.type}">${alert.icon}</span><div class="alert-copy"><strong>${escapeHtml(alert.title)}</strong><span>${escapeHtml(alert.detail)}</span></div></div>`).join("")
+    : '<div class="empty-state compact">Aucune alerte levée par le flux temps réel ces 30 dernières minutes.</div>';
 }
 
 function renderCatalog() {
@@ -255,7 +267,7 @@ function renderLogistics() {
   const fill = totalCapacity ? Math.round(totalStored / totalCapacity * 100) : 0;
   const saturated = warehouses.filter((item) => item.fill_rate >= .9).length;
   $("#logistics-summary").innerHTML = [
-    ["Entrepôts actifs", warehouses.length ? number(warehouses.length) : "—", "Données du service Inventory"],
+    ["Entrepôts suivis", warehouses.length ? number(warehouses.length) : "—", latencyCaption(warehouses)],
     ["Unités stockées", number(totalStored), `sur ${number(totalCapacity)} unités de capacité`],
     ["Remplissage global", warehouses.length ? `${fill} %` : "—", `${saturated} entrepôt${saturated > 1 ? "s" : ""} à surveiller`]
   ].map(([label, value, caption]) => `<article class="summary-card"><span>${label}</span><strong>${value}</strong><small>${caption}</small></article>`).join("");
@@ -263,8 +275,14 @@ function renderLogistics() {
     const percent = Math.min(100, Math.round(item.fill_rate * 100));
     const severity = percent >= 95 ? "danger" : percent >= 90 ? "warning" : "";
     const status = percent >= 90 ? "near_saturation" : "normal";
-    return `<article class="warehouse-card"><div class="warehouse-head"><div><div class="warehouse-id">ENTREPÔT #${item.id}</div><h3>${escapeHtml(item.name)}</h3></div><span class="status-badge ${status}">${status === "normal" ? "Normal" : "Saturation proche"}</span></div><div class="warehouse-stats"><strong>${percent} %</strong><span>${number(item.stored_units)} / ${number(item.capacity_units)} unités</span></div><div class="progress-track"><div class="progress-fill ${severity}" style="width:${percent}%"></div></div><div class="warehouse-foot"><span>Capacité utilisée</span><span>${number(Math.max(0, item.capacity_units - item.stored_units))} unités disponibles</span></div></article>`;
-  }).join("") : '<div class="panel empty-state">Aucun entrepôt à afficher. Vérifiez le service Inventory et votre rôle analyst ou logistics.</div>';
+    return `<article class="warehouse-card"><div class="warehouse-head"><div><div class="warehouse-id">ENTREPÔT #${item.warehouse_id}</div><h3>${escapeHtml(item.warehouse_name || `Entrepôt ${item.warehouse_id}`)}</h3></div><span class="status-badge ${status}">${status === "normal" ? "Normal" : "Saturation proche"}</span></div><div class="warehouse-stats"><strong>${percent} %</strong><span>${number(item.stored_units)} / ${number(item.capacity_units)} unités</span></div><div class="progress-track"><div class="progress-fill ${severity}" style="width:${percent}%"></div></div><div class="warehouse-foot"><span>Mis à jour ${escapeHtml(formatDate(item.event_time))}</span><span>${number(Math.max(0, item.capacity_units - item.stored_units))} unités disponibles</span></div></article>`;
+  }).join("") : '<div class="panel empty-state">Aucun entrepôt reçu du flux Kafka pour l’instant. Vérifiez le job de streaming et votre rôle (analyst, logistics ou admin).</div>';
+}
+
+function latencyCaption(warehouses) {
+  if (!warehouses.length) return "Flux Kafka market.stock";
+  const worst = Math.max(...warehouses.map((item) => item.latency_ms || 0));
+  return `Flux Kafka · latence max ${(worst / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s`;
 }
 
 function parsePrometheus(text) {
@@ -297,8 +315,8 @@ function renderHealth() {
   $("#health-summary").innerHTML = [
     [`${healthy} / ${total}`, "Services opérationnels", "Vérification /health"],
     [`${metricsAvailable} / ${total}`, "Sources de métriques", "Endpoint Prometheus disponible"],
-    ["Non connecté", "Pipeline Kafka", "Aucun service de streaming configuré"],
-    ["Non connecté", "Grafana & traces", "Non configurés dans Docker Compose"]
+    streamCard(),
+    [state.summary ? number(state.summary.alerts.length) : "—", "Alertes temps réel", "Levées par Spark ces 30 dernières minutes"]
   ].map(([value, title, caption]) => `<article class="summary-card"><strong>${value}</strong><span>${title}</span><small>${caption}</small></article>`).join("");
   $("#health-table").innerHTML = SERVICES.map((service) => {
     const item = state.health[service] || {};
@@ -311,6 +329,13 @@ function renderHealth() {
   }).join("");
 }
 
+function streamCard() {
+  const age = state.summary?.freshness_seconds;
+  if (age == null) return ["En attente", "Pipeline Kafka → Spark", "Aucun agrégat temps réel reçu"];
+  // An old aggregate only means "no new event": job health and lag alerts live in Grafana.
+  return [age < 120 ? "Actif" : "Calme", "Pipeline Kafka → Spark", `Dernier agrégat il y a ${Math.round(age)} s`];
+}
+
 function showDataError(message) {
   $("#global-error").textContent = message;
   $("#global-error").classList.remove("hidden");
@@ -319,12 +344,15 @@ function showDataError(message) {
 async function loadOrders() {
   state.orders = await json("/api/orders/orders?limit=200");
   renderOrders();
-  renderOverview();
 }
 
 async function loadWarehouses() {
-  state.warehouses = await json("/api/inventory/warehouses");
+  state.warehouses = await json("/api/dashboard/dashboard/warehouses");
   renderLogistics();
+}
+
+async function loadSummary() {
+  state.summary = await json("/api/dashboard/dashboard/summary");
   renderOverview();
 }
 
@@ -383,7 +411,8 @@ async function refreshAll(forceCatalog = false) {
   state.loading = true;
   $("#refresh-button").classList.add("is-spinning");
   $("#global-error").classList.add("hidden");
-  const results = await Promise.allSettled([loadOrders(), loadWarehouses(), loadCatalog(forceCatalog), loadHealth()]);
+  const results = await Promise.allSettled([loadSummary(), loadOrders(), loadWarehouses(), loadCatalog(forceCatalog)]);
+  await loadHealth().catch(() => {});  // after the summary: the pipeline card uses its freshness
   const failures = results.filter((result) => result.status === "rejected");
   if (failures.length) {
     const message = failures.map((result) => result.reason.message).join(" · ");
@@ -400,6 +429,7 @@ function logout() {
   state.products = [];
   state.stock.clear();
   state.warehouses = [];
+  state.summary = null;
   state.catalogLoadedAt = 0;
   updateUser();
   renderOrders();
