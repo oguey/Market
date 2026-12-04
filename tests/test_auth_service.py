@@ -86,6 +86,8 @@ def test_password_is_stored_as_bcrypt_hash(auth, sql):
 
 def test_seed_style_pgcrypto_hash_can_log_in(auth, sql):
     """The hashes made by db/postgres/init/06_seed_users.sh (pgcrypto) must be accepted."""
+    if not sql("SELECT 1 FROM pg_available_extensions WHERE name = 'pgcrypto'"):
+        pytest.skip("pgcrypto is not shipped with the in-process PostgreSQL (it is in the postgres:16 image)")
     sql("CREATE EXTENSION IF NOT EXISTS pgcrypto")
     sql("INSERT INTO auth.users (email, password_hash) VALUES ('seed@market.test', crypt(%s, gen_salt('bf', 6)))",
         (PASSWORD,))
