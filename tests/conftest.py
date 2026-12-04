@@ -61,7 +61,9 @@ def clean_pg(request):
         with psycopg.connect(request.getfixturevalue("pg")["admin"], autocommit=True) as conn:
             conn.execute("""TRUNCATE orders.order_items, orders.orders, orders.customers,
                             inventory.reservation_items, inventory.reservations, inventory.stock,
-                            inventory.warehouses, payments.payments RESTART IDENTITY CASCADE""")
+                            inventory.warehouses, payments.payments, analytics.order_windows,
+                            analytics.warehouse_fill, analytics.product_stock, analytics.alerts
+                            RESTART IDENTITY CASCADE""")
 
 
 @pytest.fixture

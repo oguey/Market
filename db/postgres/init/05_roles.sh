@@ -7,6 +7,9 @@ CREATE ROLE orders_svc    LOGIN PASSWORD '${ORDERS_DB_PASSWORD}';
 CREATE ROLE inventory_svc LOGIN PASSWORD '${INVENTORY_DB_PASSWORD}';
 CREATE ROLE payments_svc  LOGIN PASSWORD '${PAYMENTS_DB_PASSWORD}';
 CREATE ROLE auth_svc      LOGIN PASSWORD '${AUTH_DB_PASSWORD}';
+-- Couche de service du temps reel : Spark ecrit, le service dashboard lit seulement
+CREATE ROLE streaming_svc LOGIN PASSWORD '${STREAMING_DB_PASSWORD}';
+CREATE ROLE dashboard_svc LOGIN PASSWORD '${DASHBOARD_DB_PASSWORD}';
 
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
@@ -27,6 +30,11 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA payments  TO payments_svc;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA auth      TO auth_svc;
 
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA inventory TO inventory_svc;
+
+-- analytics : ecriture par UPSERT pour Spark (pas de DELETE), lecture seule pour le dashboard
+GRANT USAGE ON SCHEMA analytics TO streaming_svc, dashboard_svc;
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA analytics TO streaming_svc;
+GRANT SELECT ON ALL TABLES IN SCHEMA analytics TO dashboard_svc;
 
 -- Droits automatiques sur les futures tables
 ALTER DEFAULT PRIVILEGES IN SCHEMA orders    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO orders_svc;
