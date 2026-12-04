@@ -1,4 +1,7 @@
 """Dashboard API: serves what Spark wrote in the analytics schema, read-only, with the rights matrix."""
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -40,6 +43,7 @@ def test_summary_figures_come_from_the_stream(dashboard, windows, sql):
     assert body["alerts"][0]["alert_type"] == "payment_failure_spike"
     assert sum(h["orders"] for h in body["hourly"]) == 3
     assert 0 <= body["freshness_seconds"] < 60
+    assert body["day"] == datetime.now(ZoneInfo("Europe/Paris")).date().isoformat()  # not the UTC date
 
 
 def test_empty_stream_gives_zeroes_not_errors(dashboard):

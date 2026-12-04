@@ -83,7 +83,7 @@ def _summary(conn) -> dict:
                COALESCE(SUM(orders) FILTER (WHERE status = 'paid'), 0)::int              AS paid_orders,
                COALESCE(SUM(orders) FILTER (WHERE status = 'payment_failed'), 0)::int    AS failed_payments,
                COALESCE(SUM(amount_cents) FILTER (WHERE status = 'paid'), 0)::bigint     AS revenue_cents,
-               to_char({day}, 'YYYY-MM-DD')                                              AS day
+               to_char(now() AT TIME ZONE %(tz)s, 'YYYY-MM-DD')                         AS day
         FROM analytics.order_windows WHERE window_start >= {day}""", tz).fetchone()
     totals["avg_basket_cents"] = totals["revenue_cents"] // totals["paid_orders"] if totals["paid_orders"] else 0
 
