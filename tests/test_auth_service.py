@@ -175,3 +175,26 @@ def test_forged_refresh_token_is_refused(auth, add_user):
     forged = jwt.encode({"sub": str(uid), "typ": "refresh", "exp": 9999999999},
                         "another-key-that-is-long-enough-32-bytes!!", algorithm="HS256")
     assert auth.post("/v1/auth/refresh", json={"refresh_token": forged}).status_code == 401
+
+
+def test_admin_assigns_roles_and_it_applies_at_next_refresh(auth, add_user, caplog):
+    caplog.set_level("INFO", logger="auth")
+    uid = add_user("nina@market.test", ["analyst"])
+    refresh = login(auth, "nina@market.test").json()["refresh_token"]
+    admin = token("admin")
+    resp = auth.put(f"/v1/auth/users/{uid}/roles", json={"roles": ["logistics"]}, headers=admin)
+    assert resp.status_code == 200 and resp.json()["roles"] == ["logistics"]
+    assert "action=set_roles" in caplog.text  # every admin action is traced
+    new = auth.post("/v1/auth/refresh", json={"refresh_token": refresh}).json()
+    assert decode_token(new["access_token"])["roles"] == ["logistics"]
+    listed = {u["email"]: u["roles"] for u in auth.get("/v1/auth/users", headers=admin).json()}
+    assert listed["nina@market.test"] == ["logistics"]
+
+
+def test_role_assignment_is_admin_only_and_validated(auth, add_user):
+    uid = add_user("omar@market.test", ["analyst"])
+    assert auth.put(f"/v1/auth/users/{uid}/roles", json={"roles": ["admin"]},
+                    headers=token("analyst")).status_code == 403
+    assert auth.get("/v1/auth/users", headers=token("logistics")).status_code == 403
+    assert auth.put(f"/v1/auth/users/{uid}/roles", json={"roles": ["root"]}, headers=token("admin")).status_code == 422
+    assert auth.put("/v1/auth/users/9999/roles", json={"roles": ["analyst"]}, headers=token("admin")).status_code == 404

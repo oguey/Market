@@ -65,6 +65,10 @@ class UserOut(BaseModel):
     roles: list[str]
 
 
+class RolesIn(BaseModel):
+    roles: list[str] = Field(min_length=1)
+
+
 class Me(BaseModel):
     sub: str
     roles: list[str]
@@ -159,7 +163,7 @@ def create_app(dsn: str | None = None) -> FastAPI:
         return {"sub": user["sub"], "roles": user.get("roles", [])}
 
     @app.post("/v1/auth/users", response_model=UserOut, status_code=201, tags=["users"])
-    def create_user(body: UserIn, _=Depends(require_roles("admin"))):
+    def create_user(body: UserIn, admin: dict = Depends(require_roles("admin"))):
         """Admin only: creates a user and assigns roles."""
         unknown = set(body.roles) - ROLES
         if unknown:
@@ -178,6 +182,38 @@ def create_app(dsn: str | None = None) -> FastAPI:
                     raise HTTPException(422, "some roles do not exist in auth.roles")
         except errors.UniqueViolation:
             raise HTTPException(409, "email already used")
+        log.info("admin action=create_user by=%s user_id=%s roles=%s", admin["sub"], user_id, roles)
         return {"id": user_id, "email": email, "roles": roles}
+
+    @app.get("/v1/auth/users", response_model=list[UserOut], tags=["users"])
+    def list_users(_=Depends(require_roles("admin"))):
+        """Admin only: every user and its roles."""
+        with pool.connection() as conn:
+            return conn.execute(
+                """SELECT u.id, u.email, COALESCE(array_agg(r.name ORDER BY r.name)
+                          FILTER (WHERE r.name IS NOT NULL), '{}') AS roles
+                   FROM auth.users u LEFT JOIN auth.user_roles ur ON ur.user_id = u.id
+                   LEFT JOIN auth.roles r ON r.id = ur.role_id GROUP BY u.id ORDER BY u.id""").fetchall()
+
+    @app.put("/v1/auth/users/{user_id}/roles", response_model=UserOut, tags=["users"])
+    def set_roles(user_id: int, body: RolesIn, admin: dict = Depends(require_roles("admin"))):
+        """Admin only: replaces the roles of a user. Takes effect at the user's next token refresh."""
+        unknown = set(body.roles) - ROLES
+        if unknown:
+            raise HTTPException(422, f"unknown roles: {sorted(unknown)}")
+        if str(user_id) == admin["sub"] and "admin" not in body.roles:
+            raise HTTPException(409, "an admin cannot remove its own admin role")
+        with pool.connection() as conn, conn.transaction():
+            user = conn.execute("SELECT id, email FROM auth.users WHERE id = %s FOR UPDATE", (user_id,)).fetchone()
+            if not user:
+                raise HTTPException(404, "user not found")
+            conn.execute("DELETE FROM auth.user_roles WHERE user_id = %s", (user_id,))
+            conn.execute("""INSERT INTO auth.user_roles (user_id, role_id)
+                            SELECT %s, id FROM auth.roles WHERE name = ANY(%s)""", (user_id, body.roles))
+            user["roles"] = _roles_of(conn, user_id)
+            if set(user["roles"]) != set(body.roles):
+                raise HTTPException(422, "some roles do not exist in auth.roles")
+        log.info("admin action=set_roles by=%s user_id=%s roles=%s", admin["sub"], user_id, user["roles"])
+        return user
 
     return app
