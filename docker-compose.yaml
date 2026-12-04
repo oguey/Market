@@ -83,6 +83,15 @@ services:
     depends_on: { postgres: { condition: service_healthy } }
     restart: unless-stopped
 
+  # Chiffres temps reel calcules par Spark (schema analytics), lus par les onglets Vue d'ensemble et Logistique
+  dashboard:
+    build: { context: ./services, args: { SERVICE: dashboard } }
+    env_file: .env
+    environment: { POSTGRES_HOST: postgres, OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318 }
+    ports: ["8006:8000"]
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: unless-stopped
+
   # Front + passerelle API (NGINX : verification du JWT, limite de debit)
   frontend:
     build: ./frontend
@@ -93,6 +102,7 @@ services:
       payments: { condition: service_started }
       catalog: { condition: service_started }
       auth: { condition: service_started }
+      dashboard: { condition: service_started }
     restart: unless-stopped
 
   # ---------------------------------------------------------------- observabilite (volet 3)
