@@ -72,3 +72,9 @@ def test_freshness_is_exported_to_prometheus(dashboard, windows):
     metrics = dashboard.get("/metrics").text
     line = next(l for l in metrics.splitlines() if l.startswith("market_dashboard_data_freshness_seconds"))
     assert float(line.split()[-1]) < 60
+
+
+def test_health_gauge_follows_the_health_check(dashboard):
+    line = next(l for l in dashboard.get("/metrics").text.splitlines()
+                if l.startswith('service_health{service="dashboard"}'))
+    assert float(line.split()[-1]) == 1.0

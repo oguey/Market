@@ -36,3 +36,14 @@ def test_analyst_cannot_read_payments(payments):
 def test_health_and_metrics(payments):
     assert payments.get("/health").json() == {"status": "ok"}
     assert "http_requests_total" in payments.get("/metrics").text
+
+
+def test_health_gauge_drops_to_zero_when_the_database_is_unreachable():
+    from fastapi.testclient import TestClient
+    from payments.main import create_app
+    app = create_app("postgresql://payments_svc:x@127.0.0.1:1/market?connect_timeout=1")
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 503
+        line = next(l for l in client.get("/metrics").text.splitlines()
+                    if l.startswith('service_health{service="payments"}'))
+        assert float(line.split()[-1]) == 0.0
