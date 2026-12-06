@@ -371,12 +371,14 @@ exporte la **fraîcheur** des données servies.
 
 ### 7.2 Mesure avant / après
 
-*(Mesures réalisées avec `scripts/measure_latency.py` — complétées au § 7.3.)*
-
 Avant optimisation, le flux de stock écrivait l'état servi **et** deux tables Delta dans le même micro-lot,
 déclenché toutes les 10 s. Mesuré sur la plateforme : un micro-lot prenait 8 à 12 s (écritures Delta sur le
 stockage S3), et la latence événement → écran relevée sur les entrepôts était de **10,2 à 10,9 s**, au-delà de
 la cible du sujet pour la logistique (p95 < 5 s).
+
+Après séparation du chemin rapide (2 s, sans écriture Delta) et du chemin lac (1 min), la latence se
+mesure avec `scripts/measure_latency.py` (20 changements de stock, p50 / p95 / max, à travers la passerelle) ;
+la valeur est à relever lors de la répétition de la démonstration.
 
 ### 7.3 Indicateurs suivis
 

@@ -21,6 +21,7 @@ Statuses: *proposed*, *accepted*, *superseded*.
 | [014](#adr-014--real-time-kafka-events-spark-structured-streaming-payment-failure-alert) | Real time: Kafka, Spark Structured Streaming, payment-failure alert | accepted |
 | [015](#adr-015--real-time-serving-layer-postgresql-analytics--dashboard-api) | Real-time serving layer: PostgreSQL `analytics` + dashboard API | accepted |
 | [016](#adr-016--availability-scale-out-failover-and-alerting) | Availability: scale-out, failover and alerting | accepted |
+| [017](#adr-017--stock-stream-a-fast-serving-path-separate-from-the-lake-path) | Stock stream: a fast serving path separate from the lake path | accepted |
 
 ---
 
@@ -479,3 +480,28 @@ Kafka flow is degraded (target: failure → alert < 10 s).
   already uses `acks=all`); the streaming checkpoint on shared storage (S3) instead of a local volume.
 - ➖ No Alertmanager: alerts are visible in Prometheus and Grafana but not pushed (mail, chat). Adding it is a
   configuration change, not a code change.
+
+---
+
+## ADR-017 — Stock stream: a fast serving path separate from the lake path
+
+**Status:** accepted (latency after the change to be measured with `scripts/measure_latency.py`)
+
+**Context.** The brief's role table targets an event → screen latency p95 < 5 s for logistics. Measured on the
+platform, the stock query took 8–12 s per micro-batch because it wrote the serving state *and* two Delta tables
+(rejects, curated history) on the S3 store, with a 10 s trigger: a warehouse change reached the screen after
+10.2–10.9 s.
+
+**Options.**
+1. *Shorter trigger only.* Batches would still last ~8 s (Delta commits on S3 dominate): no gain.
+2. *Write Delta asynchronously from the same query.* Harder to keep idempotent after a crash.
+3. *Two queries on the same topic:* `stock` (serving: quality filter, compact state, alerts, upserts, every 2 s,
+   no Delta) and `stock_lake` (rejects + curated Delta, every minute), each with its own checkpoint.
+
+**Decision.** Option 3. Triggers follow the role table: 2 s for logistics, 10 s micro-batches for the analyst's
+order windows, 1 minute for the lake.
+
+**Consequences.**
+- ➕ The screen path no longer waits for S3; the lake gets one larger commit a minute (fewer small files and versions).
+- ➖ Kafka is read twice for this topic (cheap at this volume) and the rejects counter moves to the lake path.
+- Indicators: `market_stream_event_latency_seconds{query="stock"}` p95, `market_stream_batch_duration_ms`, lag.
