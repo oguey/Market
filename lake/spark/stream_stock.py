@@ -3,13 +3,19 @@
 Requete "raw_events" : chaque message Kafka des deux topics est copie tel quel dans la zone raw du lac
 (Parquet, partitionne par topic et par jour). Le puits fichier de Spark est exactly-once grace au checkpoint.
 
-Requete "stock" (micro-lots) :
-  * controle qualite : identifiants presents, quantites >= 0, capacite > 0 ; les lignes en erreur sont mises
-    de cote dans staging/_rejected/stock_events (Delta) et comptees dans une metrique ;
-  * les lignes valides sont ajoutees a curated/stock_events (Delta, idempotent par numero de lot) ;
+Le flux de stock est lu par DEUX requetes, separees pour la performance (ADR-017) :
+
+Requete "stock" (chemin rapide, vers l'ecran, declenchement toutes les 2 s) :
+  * controle qualite : seules les lignes valides passent ;
   * etat compact : on ne garde que le dernier evenement par entrepot et par produit (les evenements portent
     des valeurs absolues), ecrit par UPSERT dans analytics.warehouse_fill et analytics.product_stock ;
   * alertes : entrepot >= 90 % de remplissage, produit sous le seuil de stock bas, produit en rupture.
+  Aucune ecriture Delta dans ce chemin : c'est elle qui coutait ~8 s par micro-lot sur le stockage S3.
+
+Requete "stock_lake" (chemin lac, toutes les minutes) :
+  * lignes en erreur mises de cote dans staging/_rejected/stock_events (Delta), avec la raison, et comptees ;
+  * lignes valides ajoutees a curated/stock_events (Delta, idempotent par numero de lot) ;
+  * un lot par minute = moins de petits fichiers et moins de versions Delta.
 """
 import os
 import time
@@ -28,6 +34,8 @@ CURATED = os.getenv("CURATED_URI", "s3a://curated")
 CHECKPOINTS = os.getenv("STREAM_CHECKPOINT_ROOT", "/checkpoints")
 SATURATION = float(os.getenv("SATURATION_THRESHOLD", "0.90"))
 LOW_STOCK = int(os.getenv("LOW_STOCK_THRESHOLD", "5"))
+STOCK_TRIGGER = os.getenv("STOCK_TRIGGER", "2 seconds")        # chemin ecran
+LAKE_TRIGGER = os.getenv("STOCK_LAKE_TRIGGER", "1 minute")      # chemin lac
 ALERT_BUCKET_MIN = 10  # une alerte d'etat (entrepot, produit) par objet et par tranche de 10 minutes
 
 STOCK_SCHEMA = StructType([
@@ -137,6 +145,43 @@ def start_raw(spark):
 
 
 def start_stock(spark, metrics, conninfo=None):
+    """Chemin rapide : Kafka -> etat compact + alertes -> PostgreSQL analytics (ecran). Pas de Delta ici."""
+    events = parse_stock(_kafka(spark, STOCK_TOPIC))
+
+    def write_batch(batch_df, batch_id):
+        t0 = time.time()
+        valid, _ = quality(batch_df)
+        valid = valid.persist()
+        try:
+            warehouses, products = warehouse_rows(valid), product_rows(valid)
+            if not warehouses and not products:
+                return
+            alerts = stock_alerts(warehouses, products)
+            serving.write([(serving.WAREHOUSE_FILL, warehouses), (serving.PRODUCT_STOCK, products),
+                           (serving.ALERTS, alerts)], conninfo)
+            for a in alerts:
+                metrics.alerts.labels(a["alert_type"]).inc()
+            now = datetime.now(timezone.utc)
+            for r in warehouses + products:
+                metrics.latency.labels("stock").observe(
+                    max(0.0, (now - r["occurred_at"].replace(tzinfo=timezone.utc)).total_seconds()))
+            print(f"[stock] batch {batch_id}: {len(warehouses)} entrepot(s), {len(products)} produit(s), "
+                  f"{len(alerts)} alerte(s), {time.time() - t0:.1f}s", flush=True)
+        except Exception:
+            metrics.errors.labels("stock").inc()
+            raise
+        finally:
+            valid.unpersist()
+
+    return (events.writeStream.queryName("stock").outputMode("append")
+            .foreachBatch(write_batch)
+            .option("checkpointLocation", f"{CHECKPOINTS}/stock_serving")
+            .trigger(processingTime=STOCK_TRIGGER)
+            .start())
+
+
+def start_stock_lake(spark, metrics):
+    """Chemin lac : controle qualite -> staging/_rejected + curated/stock_events (Delta), une fois par minute."""
     events = parse_stock(_kafka(spark, STOCK_TOPIC))
 
     def write_batch(batch_df, batch_id):
@@ -150,28 +195,17 @@ def start_stock(spark, metrics, conninfo=None):
             if n_rejected:
                 metrics.rejected.labels("stock").inc(n_rejected)
                 append_idempotent(rejected, f"{STAGING}/_rejected/stock_events", "stock-rejected", batch_id)
-            warehouses, products = warehouse_rows(valid), product_rows(valid)
-            alerts = stock_alerts(warehouses, products)
-            for a in alerts:
-                metrics.alerts.labels(a["alert_type"]).inc()
-            serving.write([(serving.WAREHOUSE_FILL, warehouses), (serving.PRODUCT_STOCK, products),
-                           (serving.ALERTS, alerts)], conninfo)
-            now = datetime.now(timezone.utc)
-            for r in warehouses + products:
-                metrics.latency.labels("stock").observe(
-                    max(0.0, (now - r["occurred_at"].replace(tzinfo=timezone.utc)).total_seconds()))
             append_idempotent(valid.withColumn("event_date", F.to_date("occurred_at")),
                               f"{CURATED}/stock_events", "stock-curated", batch_id)
-            print(f"[stock] batch {batch_id}: {len(warehouses)} entrepot(s), {len(products)} produit(s), "
-                  f"{n_rejected} rejet(s), {len(alerts)} alerte(s), {time.time() - t0:.1f}s", flush=True)
+            print(f"[stock_lake] batch {batch_id}: {n_rejected} rejet(s), {time.time() - t0:.1f}s", flush=True)
         except Exception:
-            metrics.errors.labels("stock").inc()
+            metrics.errors.labels("stock_lake").inc()
             raise
         finally:
             batch_df.unpersist()
 
-    return (events.writeStream.queryName("stock").outputMode("append")
+    return (events.writeStream.queryName("stock_lake").outputMode("append")
             .foreachBatch(write_batch)
-            .option("checkpointLocation", f"{CHECKPOINTS}/stock")
-            .trigger(processingTime=TRIGGER)
+            .option("checkpointLocation", f"{CHECKPOINTS}/stock_lake")
+            .trigger(processingTime=LAKE_TRIGGER)
             .start())

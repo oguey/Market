@@ -1,7 +1,8 @@
-"""Point d'entree du temps reel : une seule application Spark (une JVM) pour les trois requetes.
+"""Point d'entree du temps reel : une seule application Spark (une JVM) pour les quatre requetes.
 
   orders      Kafka market.orders -> fenetres d'1 min + alertes -> analytics (ecran) + Delta
-  stock       Kafka market.stock  -> qualite, etat compact, alertes -> analytics (ecran) + curated Delta
+  stock       Kafka market.stock  -> qualite, etat compact, alertes -> analytics (ecran), toutes les 2 s
+  stock_lake  Kafka market.stock  -> staging/_rejected + curated/stock_events (Delta), toutes les minutes
   raw_events  les deux topics    -> zone raw du lac (Parquet)
 
 Chaque requete a son propre checkpoint : arreter le conteneur puis le relancer reprend chacune la ou elle
@@ -37,6 +38,7 @@ def main():
 
     stream_orders.start(spark, metrics)
     stream_stock.start_stock(spark, metrics)
+    stream_stock.start_stock_lake(spark, metrics)
     stream_stock.start_raw(spark)
     spark.streams.awaitAnyTermination()  # une requete en echec arrete le conteneur, Docker le relance
 
