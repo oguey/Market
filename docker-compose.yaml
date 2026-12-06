@@ -9,6 +9,7 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./db/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./db/postgres/volet1:/volet1:ro   # preuves volet 1 (EXPLAIN, partitions, sauvegarde)
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -26,6 +27,7 @@ services:
     volumes:
       - mongo_data:/data/db
       - ./db/mongo/init:/docker-entrypoint-initdb.d:ro
+      - ./db/mongo/volet1:/volet1:ro   # preuves volet 1 (sauvegarde / restauration)
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 5s
