@@ -15,9 +15,16 @@ scrape_configs:
       - { targets: ["orders:8000"],    labels: { svc: orders } }
       - { targets: ["inventory:8000"], labels: { svc: inventory } }
       - { targets: ["payments:8000"],  labels: { svc: payments } }
-      - { targets: ["catalog:8000"],   labels: { svc: catalog } }
       - { targets: ["auth:8000"],      labels: { svc: auth } }
       - { targets: ["dashboard:8000"], labels: { svc: dashboard } }
+
+  # Catalogue : plusieurs instances (ADR-016). La decouverte DNS cree une cible par instance.
+  - job_name: market-services-catalog
+    metrics_path: /metrics
+    dns_sd_configs:
+      - { names: ["catalog"], type: A, port: 8000, refresh_interval: 5s }
+    relabel_configs:
+      - { target_label: svc, replacement: catalog }
 
   # Passerelle API (NGINX) : connexions et requetes, via nginx-prometheus-exporter (stub_status).
   - job_name: market-gateway

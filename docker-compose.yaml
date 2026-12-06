@@ -61,7 +61,11 @@ services:
     build: { context: ./services, args: { SERVICE: catalog } }
     env_file: .env
     environment: { MONGO_HOST: mongo, OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318 }
-    ports: ["8004:8000"]
+    # Haute disponibilite (ADR-016) : 2 instances sans etat derriere la passerelle. Docker DNS renvoie les deux
+    # adresses, NGINX les alterne et rejoue une lecture sur l'autre instance si l'une tombe.
+    #   docker compose up -d --scale catalog=3   (montee en charge)  |  docker stop <une instance>  (panne)
+    deploy: { replicas: 2 }
+    ports: ["8004-8007:8000"]   # une plage : chaque instance prend le premier port libre
     depends_on: { mongo: { condition: service_healthy } }
     restart: unless-stopped
 

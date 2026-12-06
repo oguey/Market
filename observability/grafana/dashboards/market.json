@@ -111,7 +111,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(up{job=\"market-services\"})",
+          "expr": "sum(up{job=~\"market-services.*\"})",
           "legendFormat": "up",
           "refId": "A"
         }
