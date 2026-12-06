@@ -341,6 +341,21 @@ services:
     restart: "no"
     profiles: ["jobs"]
 
+  # Time travel Delta : historique, lecture d'une version passee, RESTORE.
+  #   docker compose run --rm lake-time-travel curated/orders [--restore 0]
+  lake-time-travel:
+    build: ./lake/spark
+    mem_limit: 1536m   # JVM Spark (driver 768m) + Python
+    entrypoint: ["python", "time_travel.py"]
+    command: ["curated/orders"]
+    env_file: .env
+    environment:
+      S3_ENDPOINT: http://rustfs:9000
+    depends_on:
+      lake-init: { condition: service_completed_successfully }
+    restart: "no"
+    profiles: ["jobs"]
+
 volumes:
   stream_ckpt:
   kafka_data:
