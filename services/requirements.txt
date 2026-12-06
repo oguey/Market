@@ -1,0 +1,17 @@
+fastapi==0.162.2
+email-validator==2.3.0
+uvicorn==0.54.0
+httpx==0.28.1
+psycopg[binary]==3.3.8
+psycopg-pool==3.3.3
+pymongo==4.19.0
+ariadne==1.1.1
+pyjwt==2.15.1
+prometheus-client==0.26.0
+bcrypt==5.0.0
+opentelemetry-sdk==1.45.2
+opentelemetry-exporter-otlp-proto-http==1.45.2
+opentelemetry-instrumentation-fastapi==0.66b2
+opentelemetry-instrumentation-httpx==0.66b2
+opentelemetry-instrumentation-psycopg==0.66b2
+confluent-kafka==2.16.2

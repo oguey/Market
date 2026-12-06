@@ -1,0 +1,47 @@
+# Alertes de la plateforme. Visibles dans Prometheus (http://localhost:9090/alerts) et dans Grafana
+# (tableau "Market - Vue d'ensemble", panneaux "Etat des services" et "Alertes actives").
+# Delai panne -> alerte : au plus un scrape (5 s) + une evaluation (5 s), soit < 10 s (cible du sujet).
+groups:
+  - name: market-platform
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"market-.*"} == 0
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.svc }} ne repond plus (arrete ou injoignable)"
+
+      - alert: ServiceDegraded
+        expr: service_health == 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} repond mais sa base de donnees ne repond pas"
+
+      - alert: HighErrorRate
+        expr: |
+          sum by (service) (rate(http_requests_total{status=~"5.."}[1m]))
+            / clamp_min(sum by (service) (rate(http_requests_total[1m])), 0.001) > 0.01
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} : plus de 1 % de reponses 5xx"
+
+      - alert: CircuitBreakerOpen
+        expr: circuit_breaker_state == 2
+        labels: { severity: warning }
+        annotations:
+          summary: "Commandes n'appelle plus {{ $labels.dependency }} (circuit ouvert)"
+
+      - alert: StreamingLagHigh
+        expr: sum(market_stream_kafka_lag_messages) > 1000
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "Le streaming a {{ $value }} messages Kafka de retard (cible < 1 000)"
+
+      - alert: StreamingLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le, query) (rate(market_stream_event_latency_seconds_bucket{query="stock"}[5m]))) > 5
+        for: 2m
+        labels: { severity: info }
+        annotations:
+          summary: "Latence evenement -> ecran p95 > 5 s pour {{ $labels.query }}"
