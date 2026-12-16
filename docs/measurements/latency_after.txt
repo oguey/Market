@@ -1,0 +1,22 @@
+  echantillon  1 : 3.60 s
+  echantillon  2 : 2.98 s
+  echantillon  3 : 2.88 s
+  echantillon  4 : 2.06 s
+  echantillon  5 : 2.80 s
+  echantillon  6 : 3.25 s
+  echantillon  7 : 3.79 s
+  echantillon  8 : 2.67 s
+  echantillon  9 : 3.65 s
+  echantillon 10 : 2.36 s
+  echantillon 11 : 4.62 s
+  echantillon 12 : 3.47 s
+  echantillon 13 : 4.22 s
+  echantillon 14 : 2.28 s
+  echantillon 15 : 3.02 s
+  echantillon 16 : 2.96 s
+  echantillon 17 : 3.47 s
+  echantillon 18 : 2.56 s
+  echantillon 19 : 2.94 s
+  echantillon 20 : 2.95 s
+
+Latence evenement -> ecran sur 20 echantillons : p50 2.97 s · p95 4.22 s · max 4.62 s (cible p95 < 5 s)
