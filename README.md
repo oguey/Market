@@ -42,7 +42,7 @@ Then open **http://localhost:3000** and sign in with a seeded account (passwords
 | http://localhost:16686 | Jaeger — one order = one trace across services |
 | http://localhost:8090 | Kafka UI — topics `market.orders`, `market.stock` |
 | http://localhost:9001 | RustFS console — buckets `raw`, `staging`, `curated`, `consumption` |
-| http://localhost:8001…8007 | services directly (`/docs` = Swagger), for development only |
+| http://localhost:8001…8006, 8011+ (catalog replicas) | services directly (`/docs` = Swagger), for development only |
 
 | Service | Data | API | Calls |
 |---|---|---|---|

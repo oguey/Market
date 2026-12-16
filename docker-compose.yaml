@@ -65,7 +65,7 @@ services:
     # adresses, NGINX les alterne et rejoue une lecture sur l'autre instance si l'une tombe.
     #   docker compose up -d --scale catalog=3   (montee en charge)  |  docker stop <une instance>  (panne)
     deploy: { replicas: 2 }
-    ports: ["8004-8007:8000"]   # une plage : chaque instance prend le premier port libre
+    ports: ["8011-8014:8000"]   # une plage hors des ports des autres services : chaque instance prend le premier libre
     depends_on: { mongo: { condition: service_healthy } }
     restart: unless-stopped
 
