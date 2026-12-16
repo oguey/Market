@@ -485,7 +485,7 @@ Kafka flow is degraded (target: failure → alert < 10 s).
 
 ## ADR-017 — Stock stream: a fast serving path separate from the lake path
 
-**Status:** accepted (latency after the change to be measured with `scripts/measure_latency.py`)
+**Status:** accepted — measured: p95 event → screen 9.60 s → **4.22 s** ([PERFORMANCE.md](PERFORMANCE.md))
 
 **Context.** The brief's role table targets an event → screen latency p95 < 5 s for logistics. Measured on the
 platform, the stock query took 8–12 s per micro-batch because it wrote the serving state *and* two Delta tables

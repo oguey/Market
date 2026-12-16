@@ -371,14 +371,25 @@ exporte la **fraîcheur** des données servies.
 
 ### 7.2 Mesure avant / après
 
-Avant optimisation, le flux de stock écrivait l'état servi **et** deux tables Delta dans le même micro-lot,
-déclenché toutes les 10 s. Mesuré sur la plateforme : un micro-lot prenait 8 à 12 s (écritures Delta sur le
-stockage S3), et la latence événement → écran relevée sur les entrepôts était de **10,2 à 10,9 s**, au-delà de
-la cible du sujet pour la logistique (p95 < 5 s).
+**Changement mesuré.** Le flux de stock écrivait l'état servi à l'écran **et** le lac (Delta) dans le même
+micro-lot, toutes les 10 s. Il est désormais séparé en deux requêtes : un chemin rapide qui ne fait que des UPSERT
+toutes les 2 s, et un chemin lac qui écrit en Delta une fois par minute (ADR-017).
 
-Après séparation du chemin rapide (2 s, sans écriture Delta) et du chemin lac (1 min), la latence se
-mesure avec `scripts/measure_latency.py` (20 changements de stock, p50 / p95 / max, à travers la passerelle) ;
-la valeur est à relever lors de la répétition de la démonstration.
+**Méthode.** Même machine, mêmes conteneurs ; seule l'image du streaming change. `scripts/measure_latency.py`
+fait 20 changements de stock à travers la passerelle et, pour chacun, interroge l'API lue par l'écran jusqu'à
+voir la nouvelle valeur (détails et sorties brutes : `docs/PERFORMANCE.md`).
+
+| Indicateur (20 changements de stock) | Avant | Après | Cible |
+|---|---:|---:|---:|
+| Latence événement → écran, p50 | 8,64 s | **2,97 s** | – |
+| Latence événement → écran, p95 | 9,60 s | **4,22 s** | < 5 s, atteinte |
+| Latence événement → écran, max | 10,23 s | **4,62 s** | – |
+| Durée d'un micro-lot de stock, médiane (max) | 3,7 s (10,5 s) | **1,3 s (2,8 s)** | – |
+| Commits Delta sur `curated/stock_events` | 21 | **3** | moins de petits fichiers |
+
+Le p95 baisse de 56 % et passe sous la cible. Deux effets : l'écran n'attend plus jusqu'à 10 s le prochain
+déclenchement, et un lot n'attend plus les commits Delta sur S3. Le lac reçoit toujours chaque événement, mais en
+un lot par minute : 7 fois moins de versions et de petits fichiers.
 
 ### 7.3 Indicateurs suivis
 

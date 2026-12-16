@@ -7,6 +7,7 @@ and a real-time pipeline (Kafka + Spark Structured Streaming) feeding a 5-tab op
 - **Architecture and diagrams:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (with a table mapping each competence of the grid to the code)
 - **Decisions (ADR-001 … 017):** [docs/ADR.md](docs/ADR.md)
 - **Volet 1 proofs (EXPLAIN, partitions, backups):** [docs/VOLET1_PREUVES.md](docs/VOLET1_PREUVES.md)
+- **Pipeline performance, measured before / after:** [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 - **Data catalog (generated):** [docs/DATA_CATALOG.md](docs/DATA_CATALOG.md)
 
 ## Run it — one command
@@ -70,7 +71,7 @@ Every step goes through the gateway, like the UI (`scripts/demo.py`, standard li
 | 7 | Circuit breaker opens, alert in Grafana < 10 s | `docker compose stop inventory` → `demo.py orders 3` → 503 then `circuit open` | C1.4 |
 | 8 | Failover: stop one catalog replica, the catalog tab keeps working | `docker stop $(docker compose ps -q catalog \| head -1)` | C1.4 |
 | 9 | Lake: 4 zones, quality report, data catalog, time travel | `docker compose run --rm lake-consumption` then `docker compose run --rm lake-time-travel curated/orders` | C1.3, C2.3 |
-| 10 | Pipeline performance (event → screen latency) | `python3 scripts/measure_latency.py` + Grafana *Temps reel* | C2.4 |
+| 10 | Pipeline performance: p95 event → screen **9.60 s → 4.22 s** ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)) | `python3 scripts/measure_latency.py` + Grafana *Temps reel* | C2.4 |
 
 Idempotency: post the same order twice with the same `Idempotency-Key` → same order id, stock reserved once.
 
