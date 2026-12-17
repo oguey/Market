@@ -17,6 +17,7 @@ const state = {
   stock: new Map(),
   warehouses: [],
   summary: null,
+  chartHours: 12,
   health: {},
   previousMetrics: {},
   lastScrapeAt: 0,
@@ -215,7 +216,11 @@ function renderOverview() {
 
   const byHour = new Map((summary?.hourly || []).map((item) => [new Date(item.hour).getHours(), item.orders]));
   const current = new Date().getHours();
-  const hours = Array.from({ length: 12 }, (_, index) => (current - 11 + index + 24) % 24);
+  const span = state.chartHours;
+  const hours = span === 24 ? Array.from({ length: 24 }, (_, index) => index)
+    : Array.from({ length: 12 }, (_, index) => (current - 11 + index + 24) % 24);
+  $("#orders-chart").style.gridTemplateColumns = `repeat(${hours.length}, minmax(10px, 1fr))`;
+  $("#orders-chart").style.gap = span === 24 ? "5px" : "12px";
   const counts = hours.map((hour) => byHour.get(hour) || 0);
   const max = Math.max(1, ...counts);
   $("#orders-chart").innerHTML = hours.map((hour, index) => {
@@ -443,8 +448,55 @@ document.querySelectorAll("[data-page]").forEach((button) => button.addEventList
 document.querySelectorAll("[data-refresh]").forEach((button) => button.addEventListener("click", () => refreshAll(true)));
 document.querySelectorAll("[data-open-auth]").forEach((button) => button.addEventListener("click", () => showAuth()));
 $("#refresh-button").addEventListener("click", () => refreshAll(true));
-$("#user-menu").addEventListener("click", logout);
-$("#top-user").addEventListener("click", logout);
+// Dropdowns: one open at a time, closed by a click outside or Escape.
+function closeMenus() {
+  document.querySelectorAll(".dropdown-menu").forEach((menu) => menu.classList.add("hidden"));
+  document.querySelectorAll("[aria-expanded='true']").forEach((button) => button.setAttribute("aria-expanded", "false"));
+}
+function toggleMenu(menu, anchor, placement = "below") {
+  const wasOpen = !menu.classList.contains("hidden");
+  closeMenus();
+  if (wasOpen) return;
+  menu.classList.remove("hidden");
+  anchor.setAttribute("aria-expanded", "true");
+  const box = anchor.getBoundingClientRect(), width = menu.offsetWidth, height = menu.offsetHeight;
+  const left = Math.min(Math.max(8, box.right - width), window.innerWidth - width - 8);
+  menu.style.left = `${placement === "above" ? box.left : left}px`;
+  menu.style.top = `${placement === "above" ? box.top - height - 8 : box.bottom + 8}px`;
+  menu.querySelector("button")?.focus();
+}
+function openAccountMenu(event, placement) {
+  event.stopPropagation();
+  let claims = null;
+  try { claims = decodeClaims(state.token); } catch { /* not signed in */ }
+  if (!claims) { showAuth(); return; }
+  $("#menu-name").textContent = state.email || claims.sub;
+  $("#menu-role").textContent = `Rôle : ${claims.roles.join(", ")}`;
+  toggleMenu($("#account-menu"), event.currentTarget, placement);
+}
+$("#user-menu").setAttribute("aria-haspopup", "menu");
+$("#top-user").setAttribute("aria-haspopup", "menu");
+$("#user-menu").addEventListener("click", (event) => openAccountMenu(event, "above"));
+$("#top-user").addEventListener("click", (event) => openAccountMenu(event, "below"));
+$("#period-button").addEventListener("click", (event) => { event.stopPropagation(); toggleMenu($("#period-menu"), event.currentTarget); });
+$("#period-menu").addEventListener("click", (event) => {
+  const item = event.target.closest("[data-hours]");
+  if (!item) return;
+  state.chartHours = Number(item.dataset.hours);
+  $("#period-menu").querySelectorAll("[data-hours]").forEach((b) => b.setAttribute("aria-checked", String(b === item)));
+  $("#period-text").textContent = state.chartHours === 24 ? "TOUTE LA JOURNÉE" : "12 DERNIÈRES HEURES";
+  closeMenus();
+  renderOverview();
+});
+$("#account-menu").addEventListener("click", (event) => {
+  const action = event.target.closest("[data-menu-action]")?.dataset.menuAction;
+  closeMenus();
+  if (action === "logout") logout();
+  if (action === "refresh") refreshAll(true);
+});
+document.addEventListener("click", (event) => { if (!event.target.closest(".dropdown-menu")) closeMenus(); });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeMenus(); });
+window.addEventListener("resize", closeMenus);
 $("#mobile-menu").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
 $("#close-auth").addEventListener("click", closeAuth);
 $("#order-search").addEventListener("input", renderOrders);

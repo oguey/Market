@@ -10,3 +10,15 @@
 
 .row-actions{white-space:nowrap}.row-actions .table-action{margin-right:10px;cursor:pointer}.danger-text{color:#c04c57!important}.auth-dialog select{display:block;width:100%;border:1px solid #e3e7ee;border-radius:7px;padding:10px;font-size:11px;margin-bottom:14px;background:#fff}.auth-dialog textarea{margin-bottom:14px}
 .order-line{display:grid;grid-template-columns:1fr 80px;gap:8px;margin-bottom:8px}.order-line select,.order-line input{border:1px solid #e3e7ee;border-radius:7px;padding:9px;font-size:11px;background:#fff;margin:0}.inline-form{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.inline-form input,.inline-form select{border:1px solid #e3e7ee;border-radius:7px;padding:10px;font-size:11px;background:#fff}.tool-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:14px}.tool-card{display:flex;flex-direction:column;gap:4px;border:1px solid #e7eaf0;border-radius:10px;padding:14px;text-decoration:none;color:#374054}.tool-card:hover{border-color:#8790e8}.tool-card strong{font-size:12px}.tool-card span{font-size:9px;color:#8c94a4}.tool-card small{font-size:8px;color:#a0a6b2}
+
+/* Dropdowns (period selector, account menu) */
+.period-label{background:#fff;cursor:pointer;font:inherit;font-size:8px;letter-spacing:.7px}.period-label:hover{border-color:#cdd2ee;color:var(--blue)}
+.dropdown-menu{position:fixed;z-index:30;min-width:210px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(23,36,58,.16);padding:6px;display:flex;flex-direction:column;gap:2px}
+.dropdown-menu button{border:0;background:transparent;text-align:left;padding:9px 11px;border-radius:7px;font-size:11px;color:#374054}
+.dropdown-menu button:hover,.dropdown-menu button:focus-visible{background:var(--blue-light);color:var(--blue);outline:0}
+.dropdown-menu button[aria-checked="true"]{font-weight:700;color:var(--blue)}
+.dropdown-menu button[aria-checked="true"]::after{content:" ✓"}
+.dropdown-menu .danger{color:var(--red)}.dropdown-menu .danger:hover{background:var(--red-light);color:var(--red)}
+.menu-head{padding:9px 11px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;display:flex;flex-direction:column;gap:3px}
+.menu-head strong{font-size:11px;color:#252d3f}.menu-head small{font-size:9px;color:var(--muted)}
+
