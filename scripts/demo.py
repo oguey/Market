@@ -4,7 +4,7 @@
     python scripts/demo.py orders 5        # 5 paid orders            -> Overview: orders, revenue, chart
     python scripts/demo.py fail 3          # 3 refused payments (>200 EUR) -> saga releases stock + stream alert
     python scripts/demo.py spike 12        # 12 orders in a row       -> "pic de commandes" alert
-    python scripts/demo.py saturate        # Lyon-Est filled to 92 %  -> Logistics: "saturation proche" + alert
+    python scripts/demo.py saturate        # Lyon-Est filled to 93 %  -> Logistics: "saturation proche" + alert
     python scripts/demo.py lowstock        # one product down to 2 units -> low stock alert
     python scripts/demo.py rbac            # 401 without token, 403 with the wrong role, 201 with the right one
     python scripts/demo.py summary         # what the Overview tab shows (GET /v1/dashboard/summary)
@@ -145,8 +145,13 @@ def main(argv):
             order(t, 1, 3)  # 3 x 74.90 EUR (whey 2 kg) = 224.70 EUR > 200 EUR -> payment refused, stock released
     elif cmd == "spike":
         t = login()
+        # Spark counts orders per 1-minute window: start early in a minute so all orders land in the same one.
+        second = time.localtime().tm_sec
+        if second > 45:
+            print(f"  (attente de {60 - second} s pour rester dans une seule fenetre d'1 minute)")
+            time.sleep(60 - second + 1)
         for _ in range(n or 12):
-            order(t, 3, 1)
+            order(t, 6, 1)  # multivitamines: 90 in stock, untouched by the other scenarios
     elif cmd == "saturate":
         set_stock(login("logistics"), 4, 2, 4600)  # Lyon-Est: 4600 shakers + 40 whey = 4640 / 5000 = 93 %
     elif cmd == "lowstock":
@@ -162,7 +167,7 @@ def main(argv):
         print(json.dumps(body, indent=2, ensure_ascii=False))
 
     elif cmd == "idempotence":
-      idempotence()
+        idempotence()
     else:
         print(__doc__)
 
