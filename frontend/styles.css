@@ -22,3 +22,39 @@
 .menu-head{padding:9px 11px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;display:flex;flex-direction:column;gap:3px}
 .menu-head strong{font-size:11px;color:#252d3f}.menu-head small{font-size:9px;color:var(--muted)}
 
+/* Assistant analyste (maquette, rôle analyst) */
+.ai-fab{position:fixed;right:24px;bottom:24px;z-index:25;display:flex;align-items:center;gap:9px;border:0;border-radius:999px;padding:12px 18px 12px 14px;background:linear-gradient(135deg,#626ce1,#4a55c9);color:#fff;font-size:12px;font-weight:600;box-shadow:0 10px 28px rgba(74,85,201,.35);transition:transform .15s,box-shadow .15s}
+.ai-fab:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(74,85,201,.42)}
+.ai-fab[aria-expanded="true"]{opacity:0;pointer-events:none}
+.ai-fab-icon{width:24px;height:24px;border-radius:50%;background:#ffffff26;display:grid;place-items:center;font-size:13px}
+.ai-panel{position:fixed;right:24px;bottom:24px;z-index:26;width:min(392px,calc(100vw - 32px));height:min(600px,calc(100vh - 48px));background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 60px rgba(23,36,58,.22);display:flex;flex-direction:column;overflow:hidden;animation:ai-in .18s ease}
+@keyframes ai-in{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.ai-head{display:flex;align-items:center;gap:11px;padding:15px 16px;background:var(--navy);color:#fff}
+.ai-head strong{display:block;font-family:Manrope,sans-serif;font-size:13px}
+.ai-head small{display:flex;align-items:center;gap:6px;font-size:9px;color:#aab4c5;margin-top:3px}
+.ai-dot{width:6px;height:6px;border-radius:50%;background:#e5a545;display:inline-block}
+.ai-avatar{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#7680f0,#5361d6);display:grid;place-items:center;font-size:15px}
+.ai-close{margin-left:auto;border:0;background:#ffffff14;color:#fff;width:28px;height:28px;border-radius:8px;font-size:18px;line-height:1}
+.ai-close:hover{background:#ffffff26}
+.ai-messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:#f7f8fb}
+.ai-msg{max-width:88%;padding:10px 13px;border-radius:12px;font-size:11px;line-height:1.55;color:#374054}
+.ai-msg p{margin:0}.ai-msg p+p,.ai-msg p+ul,.ai-msg ul+p,.ai-msg pre+p,.ai-msg p+pre{margin-top:7px}
+.ai-msg ul{margin:6px 0 0;padding-left:17px}.ai-msg li{margin:2px 0}
+.ai-bot{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
+.ai-user{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
+.ai-note{font-size:9px;color:var(--muted)}
+.ai-msg code{background:var(--blue-light);color:#4a55c9;padding:1px 4px;border-radius:4px;font-size:10px}
+.ai-code{background:var(--navy);color:#dfe4f2;border-radius:8px;padding:10px 12px;font-family:Consolas,monospace;font-size:9.5px;line-height:1.55;overflow-x:auto;white-space:pre}
+.ai-typing{display:flex;gap:4px;padding:13px 14px}
+.ai-typing span{width:6px;height:6px;border-radius:50%;background:#b5bbcb;animation:ai-blink 1s infinite}
+.ai-typing span:nth-child(2){animation-delay:.15s}.ai-typing span:nth-child(3){animation-delay:.3s}
+@keyframes ai-blink{0%,80%,100%{opacity:.3}40%{opacity:1}}
+.ai-suggestions{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;border-top:1px solid var(--line);background:#fff}
+.ai-suggestions button{flex:none;border:1px solid #dfe2f7;background:var(--blue-light);color:#4a55c9;border-radius:999px;padding:7px 11px;font-size:10px;font-weight:600;white-space:nowrap}
+.ai-suggestions button:hover{background:#e2e5ff;border-color:#c9cef5}
+.ai-input{display:flex;gap:8px;padding:10px 12px 12px;background:#fff}
+.ai-input input{flex:1;border:1px solid #e3e7ee;border-radius:10px;padding:10px 12px;font-size:11px;outline:0;color:#374054}
+.ai-input input:focus{border-color:#8790e8;box-shadow:0 0 0 3px #737ce71c}
+.ai-input button{border:0;width:38px;border-radius:10px;background:var(--blue);color:#fff;font-size:13px}
+.ai-input button:hover{background:#4a55c9}
+.ai-suggestions.compact{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
