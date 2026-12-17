@@ -1,4 +1,8 @@
-# Market — data platform for an e-commerce retailer
+# FitMarket — data platform for a sports nutrition retailer
+
+FitMarket is a fictional online retailer of sports supplements (whey protein, creatine, pre-workout, protein bars,
+vitamins, shakers). Each category has its own characteristics (protein per serving, capsules, shaker capacity…),
+which is why the catalog lives in MongoDB.
 
 End-to-end prototype for the Bloc 1 project (MS Data & Generative AI Engineering): transactional storage
 (PostgreSQL + MongoDB), a lakehouse (S3 + Spark + Delta), microservices behind an API gateway (REST + GraphQL),
@@ -66,7 +70,7 @@ Every step goes through the gateway, like the UI (`scripts/demo.py`, standard li
 | 2 | Saga: refused payment, stock given back, then a payment-failure alert on screen | `python3 scripts/demo.py fail 3` | C2.1, C2.2 |
 | 3 | Warehouse ≥ 90 %: *Saturation proche* + alert, low stock alert | `python3 scripts/demo.py saturate` · `lowstock` | C2.2, C1.3 |
 | 4 | RBAC: 401 without token, 403 with the wrong role, 201 with the right one | `python3 scripts/demo.py rbac` | C2.1 |
-| 5 | Catalog: create a product in the form (different attributes), find it in GraphQL | UI → Catalogue → *Nouveau produit* | C1.2, C2.1 |
+| 5 | Catalog: create a product in the form (different attributes: a whey has `protein_per_serving_g`, a shaker `capacity_ml`), find it in GraphQL | UI → Catalogue → *Nouveau produit* | C1.2, C2.1 |
 | 6 | Stream crash and restart without loss or double count | `docker compose stop streaming` → `demo.py fail 4` → `docker compose start streaming` | C2.2 |
 | 7 | Circuit breaker opens, alert in Grafana < 10 s | `docker compose stop inventory` → `demo.py orders 3` → 503 then `circuit open` | C1.4 |
 | 8 | Failover: stop one catalog replica, the catalog tab keeps working | `docker stop $(docker compose ps -q catalog \| head -1)` | C1.4 |
