@@ -96,7 +96,15 @@ def seed():
                            {"in": {"productId": pid, "name": name, "category": category, "priceCents": price,
                                    "attributes": attrs, "tags": [category]}})
         errors = (body or {}).get("errors")
-        print(f"  produit {pid} {name}: {'deja present' if errors else 'cree'}")
+        if errors and "already exists" in errors[0].get("message", ""):
+            # upsert: an older seed left this id, bring it up to date instead of skipping it
+            status, body = gql(t, "mutation($id: Int!, $p: ProductPatch!) { updateProduct(productId: $id, patch: $p) { productId } }",
+                               {"id": pid, "p": {"name": name, "category": category, "priceCents": price,
+                                                 "attributes": attrs, "tags": [category]}})
+            errors = (body or {}).get("errors")
+            print(f"  produit {pid} {name}: {errors[0]['message'] if errors else 'mis a jour'}")
+        else:
+            print(f"  produit {pid} {name}: {errors[0]['message'] if errors else 'cree'}")
     for pid, wh, qty in [(1, 1, 120), (2, 1, 60), (3, 1, 200), (1, 2, 40), (4, 2, 300)]:
         set_stock(t, pid, wh, qty)
 
