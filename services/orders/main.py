@@ -56,6 +56,14 @@ class Order(BaseModel):
     items: list[OrderLine] = []
 
 
+class DayStats(BaseModel):
+    day: str            # YYYY-MM-DD, business day in Paris
+    orders: int         # orders created that day
+    paid_orders: int    # paid, in preparation or delivered
+    failed_payments: int
+    revenue_cents: int  # paid, in preparation or delivered
+
+
 class StatusIn(BaseModel):
     status: Literal["preparing", "delivered"]
 
@@ -142,6 +150,26 @@ def create_app(dsn: str | None = None, deps: Dependencies | None = None) -> Fast
         with pool.connection() as conn:
             return conn.execute(sql + " ORDER BY o.created_at DESC, o.id DESC LIMIT %s",
                                 (*params, limit)).fetchall()
+
+    @app.get("/v1/orders/stats/daily", response_model=list[DayStats], tags=["orders"])
+    def daily_stats(days: int = Query(7, ge=1, le=90),
+                    _=Depends(require_roles("admin", "analyst", "logistics"))):
+        """Orders and revenue per business day (Paris time) over the last `days` days, today included.
+        Days without orders are returned with zeros, so a chart needs no gap filling."""
+        with pool.connection() as conn:
+            return conn.execute(
+                """WITH d AS (SELECT generate_series((now() AT TIME ZONE 'Europe/Paris')::date - (%s - 1),
+                                                     (now() AT TIME ZONE 'Europe/Paris')::date, '1 day')::date AS day)
+                   SELECT to_char(d.day, 'YYYY-MM-DD') AS day,
+                          COUNT(o.id)::int AS orders,
+                          COUNT(o.id) FILTER (WHERE o.status IN ('paid', 'preparing', 'delivered'))::int AS paid_orders,
+                          COUNT(o.id) FILTER (WHERE o.status = 'payment_failed')::int AS failed_payments,
+                          COALESCE(SUM(o.total_cents) FILTER (WHERE o.status IN ('paid', 'preparing', 'delivered')), 0)::bigint
+                              AS revenue_cents
+                   FROM d LEFT JOIN orders.orders o
+                        ON o.created_at >= now() - make_interval(days => %s)  -- lets the created_at index work
+                       AND (o.created_at AT TIME ZONE 'Europe/Paris')::date = d.day
+                   GROUP BY d.day ORDER BY d.day""", (days, days + 1)).fetchall()
 
     @app.get("/v1/orders/{order_id}", response_model=Order, tags=["orders"])
     def get_order(order_id: int, _=Depends(require_roles(*READERS))):

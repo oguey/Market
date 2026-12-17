@@ -185,6 +185,61 @@
         }
       }
     },
+    "/v1/orders/stats/daily": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Daily Stats",
+        "description": "Orders and revenue per business day (Paris time) over the last `days` days, today included.\nDays without orders are returned with zeros, so a chart needs no gap filling.",
+        "operationId": "daily_stats_v1_orders_stats_daily_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "default": 7,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DayStats"
+                  },
+                  "title": "Response Daily Stats V1 Orders Stats Daily Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orders/{order_id}": {
       "get": {
         "tags": [
@@ -336,6 +391,39 @@
           "email"
         ],
         "title": "CustomerIn"
+      },
+      "DayStats": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "orders": {
+            "type": "integer",
+            "title": "Orders"
+          },
+          "paid_orders": {
+            "type": "integer",
+            "title": "Paid Orders"
+          },
+          "failed_payments": {
+            "type": "integer",
+            "title": "Failed Payments"
+          },
+          "revenue_cents": {
+            "type": "integer",
+            "title": "Revenue Cents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "orders",
+          "paid_orders",
+          "failed_payments",
+          "revenue_cents"
+        ],
+        "title": "DayStats"
       },
       "HTTPValidationError": {
         "properties": {
