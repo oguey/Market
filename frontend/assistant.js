@@ -112,7 +112,7 @@ ORDER  BY ca_euros DESC;</pre>
         <div class="ai-messages" id="ai-messages" aria-live="polite"></div>
         <div class="ai-suggestions" id="ai-suggestions"></div>
         <form class="ai-input" id="ai-form">
-          <input id="ai-text" autocomplete="off" placeholder="Posez une question sur les ventes, les stocks de whey…" aria-label="Votre question">
+          <input id="ai-text" autocomplete="off" placeholder="Une question sur les ventes, la whey, le stock…" aria-label="Votre question">
           <button type="submit" aria-label="Envoyer">➤</button>
         </form>
       </section>`);
