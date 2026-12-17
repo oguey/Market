@@ -1,6 +1,6 @@
 """Demo driver for the jury: every call goes through the API gateway, like the front.
 
-    python scripts/demo.py seed            # 4 products (different attributes) + stock in both warehouses
+    python scripts/demo.py seed            # 6 supplements (different attributes) + stock in both warehouses
     python scripts/demo.py orders 5        # 5 paid orders            -> Overview: orders, revenue, chart
     python scripts/demo.py fail 3          # 3 refused payments (>200 EUR) -> saga releases stock + stream alert
     python scripts/demo.py spike 12        # 12 orders in a row       -> "pic de commandes" alert
@@ -27,11 +27,20 @@ USERS = {"admin": ("admin@market.test", "SEED_ADMIN_PASSWORD"),
          "logistics": ("karim@market.test", "SEED_LOGISTICS_PASSWORD"),
          "catalog_manager": ("catalog@market.test", "SEED_CATALOG_PASSWORD")}
 
+# FitMarket sells sports nutrition: each category has its own characteristics, which is why the catalog is in MongoDB.
 PRODUCTS = [
-    (1, "Casque sans fil Nova", "audio", 7990, {"battery_hours": 30, "bluetooth": "5.3"}),
-    (2, "Chaussures de trail Ridge", "chaussures", 11990, {"size_eu": 43, "drop_mm": 6}),
-    (3, "Gourde isotherme 750 ml", "sport", 2490, {"capacity_ml": 750, "keeps_cold_hours": 24}),
-    (4, "Carton de rangement", "maison", 390, {"dimensions_cm": [40, 30, 30]}),
+    (1, "Whey Isolate Vanille 2 kg", "Protéines", 7490,
+     {"flavor": "vanille", "weight_g": 2000, "protein_per_serving_g": 27, "servings": 66}),
+    (2, "Créatine Monohydrate 500 g", "Créatine", 2990,
+     {"form": "poudre", "weight_g": 500, "purity": "Creapure", "servings": 166}),
+    (3, "Barres protéinées Choco-Noisette x12", "Snacks", 2490,
+     {"flavor": "chocolat-noisette", "units": 12, "protein_per_bar_g": 20, "sugar_per_bar_g": 1.8}),
+    (4, "Shaker FitMarket 700 ml", "Accessoires", 990,
+     {"capacity_ml": 700, "material": "Tritan sans BPA", "dishwasher_safe": True}),
+    (5, "Pré-workout Citron Yuzu 300 g", "Pré-workout", 3490,
+     {"flavor": "citron-yuzu", "weight_g": 300, "caffeine_mg_per_serving": 200, "servings": 30}),
+    (6, "Multivitamines Sport", "Vitamines", 1990,
+     {"capsules": 90, "dosage": "2 gélules / jour", "vegan": True}),
 ]
 
 
@@ -105,7 +114,7 @@ def seed():
             print(f"  produit {pid} {name}: {errors[0]['message'] if errors else 'mis a jour'}")
         else:
             print(f"  produit {pid} {name}: {errors[0]['message'] if errors else 'cree'}")
-    for pid, wh, qty in [(1, 1, 120), (2, 1, 60), (3, 1, 200), (1, 2, 40), (4, 2, 300)]:
+    for pid, wh, qty in [(1, 1, 120), (2, 1, 80), (3, 1, 200), (5, 1, 60), (6, 1, 90), (1, 2, 40), (4, 2, 300)]:
         set_stock(t, pid, wh, qty)
 
 
@@ -133,13 +142,13 @@ def main(argv):
     elif cmd == "fail":
         t = login()
         for _ in range(n or 3):
-            order(t, 1, 3)  # 3 x 79.90 EUR = 239.70 EUR > 200 EUR -> payment refused, stock released
+            order(t, 1, 3)  # 3 x 74.90 EUR (whey 2 kg) = 224.70 EUR > 200 EUR -> payment refused, stock released
     elif cmd == "spike":
         t = login()
         for _ in range(n or 12):
             order(t, 3, 1)
     elif cmd == "saturate":
-        set_stock(login("logistics"), 4, 2, 4600)  # Lyon-Est: 4600 + 40 = 4640 / 5000 = 93 %
+        set_stock(login("logistics"), 4, 2, 4600)  # Lyon-Est: 4600 shakers + 40 whey = 4640 / 5000 = 93 %
     elif cmd == "lowstock":
         set_stock(login("logistics"), 3, 1, 2)
     elif cmd == "rbac":

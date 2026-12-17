@@ -14,7 +14,7 @@ import time
 
 from demo import call, login
 
-PRODUCT, WAREHOUSE = 4, 2      # "Carton de rangement" in Lyon-Est (seeded by demo.py)
+PRODUCT, WAREHOUSE = 4, 2      # "Shaker FitMarket 700 ml" in Lyon-Est (seeded by demo.py)
 TIMEOUT_S = 60
 
 
