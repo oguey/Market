@@ -25,8 +25,8 @@
 
 ## 1. Contexte et besoins
 
-Market est un acteur fictif du e-commerce multi-domaines (catalogue, commandes, paiement, logistique). Sa
-plateforme actuelle repose sur des bases relationnelles cloisonnées, un reporting à J+1 et aucune vision temps
+**FitMarket** est un e-commerçant fictif de **nutrition sportive** (protéines, créatine, barres, compléments,
+accessoires), organisé en plusieurs domaines (catalogue, commandes, paiement, logistique). Sa plateforme actuelle repose sur des bases relationnelles cloisonnées, un reporting à J+1 et aucune vision temps
 réel. La direction data demande une plateforme capable :
 
 - d'unifier le stockage transactionnel et analytique de tous les domaines ;
@@ -94,7 +94,7 @@ la réservation, Paiement pour l'encaissement) et une saga rend le stock si le p
 | Données | Moteur | Pourquoi | Écarté |
 |---|---|---|---|
 | Commandes, stock, paiements, utilisateurs | **PostgreSQL** | Transactions ACID, contraintes `CHECK` et clés étrangères, verrous de ligne (`SELECT … FOR UPDATE`) : vendre un produit qui n'est plus en stock est le premier risque métier. Choix **CP** au sens CAP. | MongoDB (transactions multi-documents plus lourdes, données régulières) ; Cassandra (cohérence à terme : « vérifier puis décrémenter » n'est pas sûr) |
-| Catalogue produits | **MongoDB** | Caractéristiques variables selon la catégorie (autonomie d'un casque, pointure d'une chaussure), lectures fréquentes, écritures rares | PostgreSQL `jsonb` (le sujet demande un moteur NoSQL ; indexation de nombreux attributs moins naturelle) |
+| Catalogue produits | **MongoDB** | Caractéristiques variables selon la catégorie (saveur et protéines par dose d'une whey, contenance et matière d'un shaker), lectures fréquentes, écritures rares | PostgreSQL `jsonb` (le sujet demande un moteur NoSQL ; indexation de nombreux attributs moins naturelle) |
 
 **Un serveur PostgreSQL, un schéma et un rôle par service** (`orders_svc`, `inventory_svc`, `payments_svc`,
 `auth_svc`, plus `streaming_svc` et `dashboard_svc` pour la couche de service). La base elle-même interdit à un
@@ -131,7 +131,7 @@ Côté MongoDB, sur 5 000 produits (`tests/test_catalog_indexes.py`) :
 |---|---|---|
 | Produit par `product_id` | COLLSCAN, 5 000 documents lus | IXSCAN, 1 document |
 | Produits d'une catégorie | COLLSCAN, 5 000 | IXSCAN, 1 000 |
-| Recherche « casque » | COLLSCAN, 5 000 | index texte (TEXT_MATCH), 100 |
+| Recherche « whey » | COLLSCAN, 5 000 | index texte (TEXT_MATCH), 100 |
 
 Index du catalogue : `product_id` unique, `category`, `tags`, index texte français sur `name + description`.
 Un validateur `$jsonSchema` contrôle les champs fixes ; `attributes` reste libre.

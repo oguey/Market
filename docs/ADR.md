@@ -78,7 +78,8 @@ when needed, all inside one transaction.
 
 **Status:** accepted
 
-**Context.** Products do not share the same characteristics (battery life for a headset, size for shoes).
+**Context.** Products do not share the same characteristics (flavour and protein per serving for a whey, capacity and material
+for a shaker, capsules and dosage for vitamins).
 Each screen needs different fields. Catalog writes are rare and reads are frequent.
 
 **Options.**

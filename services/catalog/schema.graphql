@@ -20,7 +20,7 @@ type Product {
   priceCents: Int!
   tags: [String!]!
   description: String
-  "Category-specific characteristics, e.g. {\"battery_hours\": 30} or {\"size\": 42}."
+  "Category-specific characteristics, e.g. {\"flavor\": \"vanille\", \"protein_per_serving_g\": 27} or {\"capacity_ml\": 700}."
   attributes: JSON!
   status: ProductStatus!
   indexedAt: String
