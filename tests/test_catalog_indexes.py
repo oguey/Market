@@ -3,12 +3,12 @@ import pytest
 
 from catalog.main import ensure_indexes
 
-CATEGORIES = ["audio", "chaussures", "sport", "maison", "informatique"]
+CATEGORIES = ["proteines", "creatine", "snacks", "accessoires", "vitamines"]
 
 
 @pytest.fixture
 def big_catalog(catalog_collection):
-    docs = [{"product_id": i, "name": f"Produit {i} " + ("casque bluetooth" if i % 50 == 0 else "standard"),
+    docs = [{"product_id": i, "name": f"Produit {i} " + ("whey isolate vanille" if i % 50 == 0 else "standard"),
              "category": CATEGORIES[i % 5], "price_cents": 100 + i, "tags": [CATEGORIES[i % 5]],
              "description": "Article de demonstration", "attributes": {}, "status": "active"}
             for i in range(1, 5001)]
@@ -31,14 +31,14 @@ def winning(explain: dict) -> tuple[set[str], int]:
 
 QUERIES = {
     "product by id": {"product_id": 4242},
-    "category": {"category": "audio"},
-    "text search": {"$text": {"$search": "casque"}},
+    "category": {"category": "proteines"},
+    "text search": {"$text": {"$search": "whey"}},
 }
 
 
 @pytest.mark.parametrize("name", QUERIES)
 def test_query_uses_an_index(big_catalog, name):
-    before = big_catalog.find(QUERIES[name] if name != "text search" else {"name": {"$regex": "casque"}}) \
+    before = big_catalog.find(QUERIES[name] if name != "text search" else {"name": {"$regex": "whey"}}) \
         .explain()
     ensure_indexes(big_catalog)
     after = big_catalog.find(QUERIES[name]).explain()
