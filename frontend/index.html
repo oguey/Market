@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f5f7fb">
-    <meta name="description" content="Console de pilotage de la plateforme Market">
-    <title>Market — Console de pilotage</title>
+    <meta name="description" content="Console de pilotage de FitMarket, distributeur de nutrition sportive">
+    <title>FitMarket — Console de pilotage</title>
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
     <script src="/actions.js" defer></script>
@@ -14,9 +14,9 @@
   <body>
     <div class="app-shell">
       <aside class="sidebar" id="sidebar">
-        <a class="brand" href="#" aria-label="Market, accueil" data-page="overview">
-          <span class="brand-mark">m</span>
-          <span class="brand-copy"><strong>market</strong><small>OPERATIONS</small></span>
+        <a class="brand" href="#" aria-label="FitMarket, accueil" data-page="overview">
+          <span class="brand-mark">f</span>
+          <span class="brand-copy"><strong><span class="brand-fit">fit</span>market</strong><small>NUTRITION · OPÉRATIONS</small></span>
         </a>
         <div class="workspace-label">ESPACE DE TRAVAIL</div>
         <nav class="main-nav" aria-label="Navigation principale">
@@ -30,7 +30,7 @@
           <div class="sidebar-status"><span class="status-dot" id="sidebar-status-dot"></span><span id="sidebar-status-text">Connexion en attente</span></div>
           <button class="user-card" id="user-menu" type="button">
             <span class="avatar" id="user-avatar">M</span>
-            <span class="user-copy"><strong id="user-name">Équipe Market</strong><small id="user-role">Non connecté</small></span>
+            <span class="user-copy"><strong id="user-name">Équipe FitMarket</strong><small id="user-role">Non connecté</small></span>
             <span class="user-menu-icon">···</span>
           </button>
         </div>
@@ -39,7 +39,7 @@
       <main class="main-area">
         <header class="topbar">
           <button class="mobile-menu" id="mobile-menu" aria-label="Ouvrir le menu">☰</button>
-          <div class="breadcrumbs"><span>Market</span><span class="crumb-separator">/</span><strong id="breadcrumb-current">Vue d’ensemble</strong></div>
+          <div class="breadcrumbs"><span>FitMarket</span><span class="crumb-separator">/</span><strong id="breadcrumb-current">Vue d’ensemble</strong></div>
           <div class="topbar-actions">
             <span class="refresh-label"><span class="pulse-dot"></span>Actualisation toutes les 30 s</span>
             <button class="icon-button" id="refresh-button" title="Actualiser les données" aria-label="Actualiser les données">↻</button>
@@ -50,7 +50,7 @@
         <div class="content">
           <section class="page-section active" id="page-overview">
             <div class="page-heading">
-              <div><p class="eyebrow" id="today-label">VOTRE ACTIVITÉ</p><h1>Vue d’ensemble</h1><p class="page-subtitle">Suivez l’activité de votre plateforme en un coup d’œil.</p></div>
+              <div><p class="eyebrow" id="today-label">VOTRE ACTIVITÉ</p><h1>Vue d’ensemble</h1><p class="page-subtitle">Suivez les ventes de compléments et l’état des stocks en un coup d’œil.</p></div>
               <div class="heading-meta"><span class="live-pill"><span class="pulse-dot"></span>Suivi actif</span><span class="updated-label" id="last-updated">En attente des données</span></div>
             </div>
             <div class="notice notice-info" id="connection-notice"><span class="notice-icon">i</span><span>Connectez-vous avec votre compte pour charger les données du projet.</span><button class="text-button" data-open-auth>Se connecter</button></div>
@@ -89,9 +89,9 @@
           </section>
 
           <section class="page-section" id="page-catalog">
-            <div class="page-heading"><div><p class="eyebrow">OFFRE PRODUIT</p><h1>Catalogue</h1><p class="page-subtitle">Produits et caractéristiques issus de l’API GraphQL du catalogue.</p></div><button class="secondary-button" data-refresh>↻ <span>Actualiser</span></button></div>
+            <div class="page-heading"><div><p class="eyebrow">OFFRE PRODUIT</p><h1>Catalogue</h1><p class="page-subtitle">Protéines, créatine, snacks et accessoires : chaque catégorie a ses propres caractéristiques (API GraphQL, MongoDB).</p></div><button class="secondary-button" data-refresh>↻ <span>Actualiser</span></button></div>
             <article class="panel table-panel full-panel">
-              <div class="panel-toolbar"><div class="search-wrap"><span>⌕</span><input id="product-search" placeholder="Rechercher un produit ou une catégorie" aria-label="Rechercher un produit ou une catégorie"></div><span class="subtle-label" id="catalog-count">— produits</span></div>
+              <div class="panel-toolbar"><div class="search-wrap"><span>⌕</span><input id="product-search" placeholder="Rechercher un produit ou une catégorie (whey, créatine…)" aria-label="Rechercher un produit ou une catégorie"></div><span class="subtle-label" id="catalog-count">— produits</span></div>
               <div class="table-wrap"><table><thead><tr><th>PRODUIT</th><th>CATÉGORIE</th><th>CARACTÉRISTIQUES</th><th>PRIX</th><th>STOCK TOTAL</th><th>STATUT</th></tr></thead><tbody id="catalog-table"></tbody></table></div>
               <div class="table-footer">Le stock est lu depuis le service Inventory ; les produits sont lus depuis MongoDB.</div>
             </article>
@@ -111,7 +111,7 @@
             <div class="notice notice-warning observability-note"><span class="notice-icon">!</span><span>Les métriques Grafana, les traces OpenTelemetry et le pipeline Kafka ne sont pas déployés dans la configuration actuelle. Les composants absents sont signalés sans inventer de mesures.</span></div>
           </section>
 
-          <footer class="page-footer"><span>Market Operations Console</span><span>Prototype interne · Sources : APIs REST &amp; GraphQL</span></footer>
+          <footer class="page-footer"><span>FitMarket Operations Console</span><span>Prototype interne · Sources : APIs REST &amp; GraphQL</span></footer>
         </div>
       </main>
     </div>
@@ -119,7 +119,7 @@
     <div class="modal-backdrop hidden" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
       <form class="auth-dialog" id="auth-form">
         <button class="modal-close" type="button" id="close-auth" aria-label="Fermer">×</button>
-        <span class="brand-mark auth-mark">m</span>
+        <span class="brand-mark auth-mark">f</span>
         <p class="eyebrow">ACCÈS À LA PLATEFORME</p><h2 id="auth-title">Connexion</h2>
         <p class="auth-intro">Connectez-vous avec votre email et votre mot de passe. Vos droits dépendent de votre rôle. La session reste uniquement dans l’onglet du navigateur.</p>
         <label class="field-label" for="email-input">Email</label>

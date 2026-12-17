@@ -58,3 +58,5 @@
 .ai-input button{border:0;width:38px;border-radius:10px;background:var(--blue);color:#fff;font-size:13px}
 .ai-input button:hover{background:#4a55c9}
 .ai-suggestions.compact{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+/* FitMarket brand: a fresh "nutrition" green on the logo only, the console keeps its indigo UI */
+.brand-mark{background:linear-gradient(135deg,#34c98f,#159b76)}.brand-fit{color:#4fd6a0}

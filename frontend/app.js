@@ -119,7 +119,7 @@ function updateUser() {
   if (state.token) {
     try { claims = decodeClaims(state.token); } catch { /* The API will return the authoritative token error. */ }
   }
-  const name = state.email || claims?.sub || "Équipe Market";
+  const name = state.email || claims?.sub || "Équipe FitMarket";
   const roles = claims?.roles?.join(", ") || "Non connecté";
   $("#user-name").textContent = name;
   $("#user-role").textContent = roles;
