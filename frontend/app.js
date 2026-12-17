@@ -18,6 +18,7 @@ const state = {
   warehouses: [],
   summary: null,
   chartHours: 12,
+  daily: [],
   health: {},
   previousMetrics: {},
   lastScrapeAt: 0,
@@ -202,6 +203,32 @@ function alertText(alert) {  // productName() is defined in actions.js
   return `${productName(Number(match[1]))} · ${alert.value} unité${alert.value === 1 ? "" : "s"} restante${alert.value === 1 ? "" : "s"}`;
 }
 
+// 7-day view: GET /v1/orders/stats/daily (history owned by the Orders service). The KPI cards stay "today".
+function renderWeek() {
+  const days = state.daily;
+  const total = days.reduce((sum, d) => sum + d.orders, 0);
+  const revenue = days.reduce((sum, d) => sum + d.revenue_cents, 0);
+  $("#chart-title").textContent = "Commandes · 7 derniers jours";
+  $("#chart-total").textContent = days.length ? number(total) : "—";
+  $("#chart-caption").textContent = days.length ? `commandes · ${money(revenue)} de chiffre d’affaires` : "commandes";
+  $("#stream-freshness").textContent = "Par jour · historique du service Commandes";
+  const chart = $("#orders-chart");
+  chart.style.gridTemplateColumns = `repeat(${Math.max(days.length, 1)}, minmax(10px, 1fr))`;
+  chart.style.gap = "18px";
+  const max = Math.max(1, ...days.map((d) => d.orders));
+  const label = (iso) => new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric" }).format(new Date(`${iso}T12:00:00`));
+  chart.innerHTML = days.length ? days.map((d) => {
+    const height = Math.max(3, Math.round((d.orders / max) * 86));
+    const title = `${label(d.day)} : ${d.orders} commande${d.orders > 1 ? "s" : ""}, ${money(d.revenue_cents)}, ${d.failed_payments} paiement(s) refusé(s)`;
+    return `<div class="bar-column" title="${escapeHtml(title)}"><span class="bar-value">${d.orders || ""}</span><div class="bar-fill" style="height:${height}px;opacity:${d.orders ? 1 : .24}"></div><span class="bar-label">${escapeHtml(label(d.day))}</span></div>`;
+  }).join("") : '<div class="empty-state compact" style="grid-column:1/-1">Historique indisponible pour votre rôle.</div>';
+}
+
+async function loadDaily() {
+  state.daily = await json("/api/orders/orders/stats/daily?days=7");
+  renderOverview();
+}
+
 // Every figure of this tab comes from GET /v1/dashboard/summary: Kafka -> Spark Structured Streaming -> analytics.
 function renderOverview() {
   const summary = state.summary;
@@ -214,6 +241,9 @@ function renderOverview() {
     ? "En attente du premier calcul Spark"
     : `Spark Streaming · calculé il y a ${Math.round(summary.freshness_seconds)} s`;
 
+  if (state.chartHours === 168) { renderWeek(); renderAlerts(); return; }
+  $("#chart-title").textContent = "Commandes aujourd’hui";
+  $("#chart-caption").textContent = "commandes";
   const byHour = new Map((summary?.hourly || []).map((item) => [new Date(item.hour).getHours(), item.orders]));
   const current = new Date().getHours();
   const span = state.chartHours;
@@ -484,9 +514,13 @@ $("#period-menu").addEventListener("click", (event) => {
   if (!item) return;
   state.chartHours = Number(item.dataset.hours);
   $("#period-menu").querySelectorAll("[data-hours]").forEach((b) => b.setAttribute("aria-checked", String(b === item)));
-  $("#period-text").textContent = state.chartHours === 24 ? "TOUTE LA JOURNÉE" : "12 DERNIÈRES HEURES";
+  $("#period-text").textContent = { 24: "TOUTE LA JOURNÉE", 168: "7 DERNIERS JOURS" }[state.chartHours] || "12 DERNIÈRES HEURES";
   closeMenus();
-  renderOverview();
+  if (state.chartHours === 168) {
+    loadDaily().then(renderOverview).catch((error) => { state.daily = []; renderOverview(); toast(error.message); });
+  } else {
+    renderOverview();
+  }
 });
 $("#account-menu").addEventListener("click", (event) => {
   const action = event.target.closest("[data-menu-action]")?.dataset.menuAction;

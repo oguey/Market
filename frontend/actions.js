@@ -47,6 +47,7 @@ refreshAll = async function (forceCatalog = false) {
   $("#refresh-button").classList.add("is-spinning");
   $("#global-error").classList.add("hidden");
   const jobs = [loadCatalog(forceCatalog)];
+  if (state.chartHours === 168 && allowed("pages").includes("orders")) jobs.push(loadDaily());
   for (const [page, fn] of Object.entries(LOADERS)) if (canPage(page)) jobs.push(window[fn]());  // pas d'appel interdit : pas de 403 inutiles
   const results = await Promise.allSettled(jobs);
   if (canPage("observability")) results.push(...await Promise.allSettled([loadHealth()]));  // apres le resume : la carte pipeline utilise sa fraicheur
@@ -287,6 +288,7 @@ applyAccess = function () {
   _applyAccess();
   $("#new-order")?.classList.toggle("hidden", !allowed("orderWrite"));
   $("#overview-orders")?.closest("article")?.classList.toggle("hidden", !canPage("orders"));
+  $("#period-7d")?.classList.toggle("hidden", !canPage("orders"));  // the history is read from the Orders service
 };
 const _setPage2 = setPage;
 setPage = function (page) { _setPage2(page); if (page === "access") $("#breadcrumb-current").textContent = "Accès & rôles"; };

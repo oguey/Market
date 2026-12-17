@@ -63,8 +63,8 @@
             </div>
             <div class="dashboard-grid">
               <article class="panel chart-panel">
-                <div class="panel-heading"><div><h2>Commandes aujourd’hui</h2><p id="stream-freshness">Répartition par heure · Spark Streaming</p></div><button class="period-label" id="period-button" type="button" aria-haspopup="menu" aria-expanded="false"><span id="period-text">12 DERNIÈRES HEURES</span> <span>⌄</span></button></div>
-                <div class="chart-summary"><strong id="chart-total">—</strong><span>commandes</span></div>
+                <div class="panel-heading"><div><h2 id="chart-title">Commandes aujourd’hui</h2><p id="stream-freshness">Répartition par heure · Spark Streaming</p></div><button class="period-label" id="period-button" type="button" aria-haspopup="menu" aria-expanded="false"><span id="period-text">12 DERNIÈRES HEURES</span> <span>⌄</span></button></div>
+                <div class="chart-summary"><strong id="chart-total">—</strong><span id="chart-caption">commandes</span></div>
                 <div class="bar-chart" id="orders-chart" aria-label="Commandes par heure"></div>
               </article>
               <article class="panel alerts-panel">
@@ -135,6 +135,7 @@
     <div class="dropdown-menu hidden" id="period-menu" role="menu">
       <button type="button" role="menuitemradio" data-hours="12" aria-checked="true">12 dernières heures</button>
       <button type="button" role="menuitemradio" data-hours="24" aria-checked="false">Toute la journée (24 h)</button>
+      <button type="button" role="menuitemradio" data-hours="168" aria-checked="false" id="period-7d">7 derniers jours</button>
     </div>
     <div class="dropdown-menu hidden" id="account-menu" role="menu">
       <div class="menu-head"><strong id="menu-name">—</strong><small id="menu-role">—</small></div>
