@@ -8,7 +8,8 @@
     python scripts/demo.py lowstock        # one product down to 2 units -> low stock alert
     python scripts/demo.py rbac            # 401 without token, 403 with the wrong role, 201 with the right one
     python scripts/demo.py summary         # what the Overview tab shows (GET /v1/dashboard/summary)
-
+    python scripts/demo.py idempotence    # same request twice with the same Idempotency-Key -> only one order created
+    
 Passwords are read from .env (SEED_*_PASSWORD), never typed in the repository. Standard library only.
 """
 import json
@@ -100,6 +101,19 @@ def seed():
         set_stock(t, pid, wh, qty)
 
 
+
+def idempotence():
+    """Meme requete, meme Idempotency-Key, envoyee deux fois : une seule commande est creee."""
+    t = login()
+    body = {"customer_id": 1, "items": [{"product_id": 3, "quantity": 1}]}
+    headers = {"Idempotency-Key": f"demo-{uuid.uuid4()}"}
+    for essai in (1, 2):
+        status, resp = call("POST", "/api/orders/orders", body, t, headers)
+        ident = resp.get("id") if isinstance(resp, dict) else None
+        print(f"  envoi {essai} -> {status} commande {ident}")
+    print("  attendu : 201 puis 200, avec le meme numero de commande")
+
+
 def main(argv):
     cmd, n = (argv + ["help"])[0], int(argv[1]) if len(argv) > 1 else None
     if cmd == "seed":
@@ -129,6 +143,9 @@ def main(argv):
     elif cmd == "summary":
         status, body = call("GET", "/api/dashboard/dashboard/summary", token=login("analyst"))
         print(json.dumps(body, indent=2, ensure_ascii=False))
+
+    elif cmd == "idempotence":
+      idempotence()
     else:
         print(__doc__)
 
