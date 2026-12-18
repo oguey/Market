@@ -3,7 +3,7 @@ title: FitMarket — Plateforme data de bout en bout
 subtitle: Dossier technique · Bloc 1 — Construire, superviser et développer une architecture de stockage et de traitement de données
 cert: RNCP 40875 — Expert en ingénierie des données
 program: Mastère Spécialisé Data & Generative AI Engineering
-repo: https://github.com/wtvrrbro/fitmarket-data-platform
+repo: https://anonymous.4open.science/r/fitmarket-data-platform-6D54/
 team: Projet collectif — équipe de deux membres
 date: Décembre 2026
 ---
@@ -24,7 +24,7 @@ La solution est un prototype fonctionnel de **18 conteneurs** qui démarre avec 
 | Qualité logicielle | 107 tests sur de vraies bases + 10 tests Spark, exécutés à chaque *push* |
 | Données de démonstration | 2 440 commandes sur 90 jours (pic du Black Friday : 110 commandes) |
 
-Le code source complet, anonymisé, est disponible à l'adresse suivante : **https://github.com/wtvrrbro/fitmarket-data-platform**.
+Le code source complet, anonymisé, est disponible à l'adresse suivante : **https://anonymous.4open.science/r/fitmarket-data-platform-6D54/**.
 
 ## Sommaire
 
