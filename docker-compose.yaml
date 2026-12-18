@@ -1,3 +1,6 @@
+# Nom de projet fixe : les commandes `docker compose ...` visent la meme pile, quel que soit le dossier.
+name: market
+
 services:
   postgres:
     image: postgres:16
