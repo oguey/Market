@@ -1,0 +1,17 @@
+flowchart LR
+  SRC["PostgreSQL · MongoDB<br/>(batch)"] --> RAW
+  KAF["Kafka<br/>(flux)"] --> RAW
+  RAW["raw<br/>copie fidèle · Parquet<br/>accès restreint"] -- "dédoublonnage,<br/>normalisation,<br/>rejets motivés" --> STG
+  STG["staging<br/>nettoyé<br/>accès restreint"] -- "email pseudonymisé,<br/>contrôles bloquants" --> CUR
+  CUR["curated<br/>tables Delta<br/>sans donnée directe"] -- "agrégats métier<br/>+ catalogue" --> CON
+  CON["consumption<br/>ventes par jour, par catégorie<br/>stock par entrepôt"]
+  classDef z1 fill:#E4E8E5,stroke:#8A9690,stroke-width:2px,color:#10232F
+  classDef z2 fill:#BFDCD6,stroke:#0F6E64,stroke-width:2px,color:#10232F
+  classDef z3 fill:#0F6E64,stroke:#0B4A44,stroke-width:2px,color:#FFFFFF
+  classDef z4 fill:#0B4A44,stroke:#0B4A44,stroke-width:2px,color:#FFFFFF
+  classDef src fill:#FFFFFF,stroke:#14897C,stroke-width:2px,color:#10232F
+  class RAW z1
+  class STG z2
+  class CUR z3
+  class CON z4
+  class SRC,KAF src

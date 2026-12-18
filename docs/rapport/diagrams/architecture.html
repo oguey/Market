@@ -1,0 +1,54 @@
+<html><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; } body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: #fff; }
+#fig { width: 1500px; padding: 28px; display: flex; gap: 22px; background: #fff; }
+.main { flex: 1; display: flex; flex-direction: column; gap: 0; }
+.band { display: flex; align-items: stretch; gap: 16px; border-radius: 12px; padding: 14px 16px; }
+.lab { width: 150px; flex: none; font-weight: 700; font-size: 15px; letter-spacing: 1.5px; text-transform: uppercase; color: #0F6E64; display: flex; align-items: center; }
+.boxes { flex: 1; display: flex; gap: 12px; }
+.b { flex: 1; background: #fff; border: 2px solid #14897C; border-radius: 10px; padding: 10px 12px; }
+.b strong { display: block; font-size: 17px; color: #10232F; } .b span { display: block; font-size: 14px; color: #4A5866; margin-top: 3px; }
+.u { background: #F4F6F3; } .a { background: #EEF6F4; } .s { background: #F4F6F3; } .f { background: #FDF3E3; } .d { background: #E2EFEC; }
+.f .b { border-color: #E8A33D; } .d .b { border-color: #0F6E64; }
+.link { display: flex; gap: 16px; padding: 4px 16px; } .link .sp { width: 150px; flex: none; }
+.link p { margin: 0; font-size: 14px; color: #4A5866; } .link b { color: #10232F; }
+.arrow { color: #14897C; font-weight: 700; }
+.side { width: 280px; flex: none; background: #10232F; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.side h4 { margin: 0 0 4px; color: #E8A33D; font-size: 15px; letter-spacing: 1.5px; text-transform: uppercase; }
+.side .it strong { color: #F4F6F3; font-size: 16px; display: block; } .side .it span { color: #B9CCCB; font-size: 14px; display: block; margin-top: 3px; }
+</style></head><body><div id="fig">
+<div class="main">
+  <div class="band u"><div class="lab">Usages</div><div class="boxes">
+    <div class="b"><strong>Console web</strong><span>5 onglets · vues selon le rôle</span></div>
+    <div class="b"><strong>Supervision</strong><span>Grafana · Prometheus · Jaeger · Kafka UI</span></div>
+    <div class="b"><strong>BI</strong><span>tables « consumption » + catalogue de données</span></div></div></div>
+  <div class="link"><div class="sp"></div><p><span class="arrow">▼</span> HTTPS · jeton JWT dans chaque appel</p></div>
+  <div class="band a"><div class="lab">Accès</div><div class="boxes">
+    <div class="b"><strong>Passerelle NGINX — porte d’entrée unique</strong><span>vérifie le JWT (401) · limite le débit (429) · alterne les instances et rejoue une lecture échouée</span></div></div></div>
+  <div class="link"><div class="sp"></div><p><span class="arrow">▼</span> /api/&lt;service&gt;/… → /v1/… · chaque service revérifie le rôle (403)</p></div>
+  <div class="band s"><div class="lab">Services<br>FastAPI</div><div class="boxes">
+    <div class="b"><strong>Commandes</strong><span>REST · saga</span></div>
+    <div class="b"><strong>Stock</strong><span>REST</span></div>
+    <div class="b"><strong>Paiement</strong><span>REST</span></div>
+    <div class="b"><strong>Catalogue ×2</strong><span>GraphQL</span></div>
+    <div class="b"><strong>Auth</strong><span>JWT · bcrypt</span></div>
+    <div class="b"><strong>Dashboard</strong><span>REST · lecture</span></div></div></div>
+  <div class="link"><div class="sp"></div><p><span class="arrow">▼</span> Commandes orchestre Catalogue, Stock, Paiement (timeout · retry · circuit breaker) · <b>événements</b> publiés après chaque changement validé</p></div>
+  <div class="band f"><div class="lab">Flux</div><div class="boxes">
+    <div class="b"><strong>Kafka</strong><span>market.orders (clé commande) · market.stock (clé entrepôt)</span></div>
+    <div class="b"><strong>Spark Structured Streaming</strong><span>fenêtres d’1 min · état · alertes · exactly-once en effet</span></div>
+    <div class="b"><strong>Spark batch</strong><span>raw → staging → curated → consumption</span></div></div></div>
+  <div class="link"><div class="sp"></div><p><span class="arrow">▼</span> UPSERT vers <b>analytics</b> (écran, quelques secondes) · Delta vers le lac (historique) · extraction des bases vers raw</p></div>
+  <div class="band d"><div class="lab">Stockage</div><div class="boxes">
+    <div class="b"><strong>PostgreSQL 16</strong><span>un schéma et un rôle par service + analytics</span></div>
+    <div class="b"><strong>MongoDB 7</strong><span>catalogue · attributs variables</span></div>
+    <div class="b"><strong>Lac S3 (RustFS)</strong><span>4 zones · Parquet + Delta Lake</span></div></div></div>
+</div>
+<div class="side">
+  <h4>Transverse</h4>
+  <div class="it"><strong>Sécurité</strong><span>JWT 15 min · 5 rôles (RBAC) · bcrypt · secrets dans .env · email pseudonymisé dans le lac</span></div>
+  <div class="it"><strong>Observabilité</strong><span>métriques toutes les 5 s · alertes &lt; 10 s · traces OpenTelemetry</span></div>
+  <div class="it"><strong>Résilience</strong><span>saga + idempotence · circuit breaker · checkpoints · catalogue répliqué</span></div>
+  <div class="it"><strong>Qualité</strong><span>107 tests sur vraies bases · 10 tests Spark · CI à chaque push</span></div>
+  <div class="it"><strong>Déploiement</strong><span>Docker Compose · une commande · mémoire bornée (8 Go)</span></div>
+</div>
+</div></body></html>

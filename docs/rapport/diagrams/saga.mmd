@@ -1,0 +1,23 @@
+sequenceDiagram
+  autonumber
+  participant C as Console / passerelle
+  participant O as Commandes
+  participant CA as Catalogue
+  participant S as Stock
+  participant P as Paiement
+  participant K as Kafka
+  C->>O: POST /v1/orders (JWT, Idempotency-Key)
+  O->>CA: prix et statut des produits (GraphQL)
+  O->>O: commande + lignes en une transaction (pending)
+  O-->>K: order.status_changed (pending)
+  O->>S: réservation (idempotente sur order_id)
+  S-->>K: stock.changed (reserved)
+  O->>P: paiement (refusé au-delà de 200 €)
+  alt paiement accepté
+    O->>S: confirmation de la réservation
+    O-->>K: order.status_changed (paid)
+  else paiement refusé ou Paiement injoignable
+    O->>S: libération (compensation)
+    S-->>K: stock.changed (released)
+    O-->>K: order.status_changed (payment_failed)
+  end

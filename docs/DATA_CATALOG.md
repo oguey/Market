@@ -1,6 +1,6 @@
 # Catalogue de donnees - Data Lake Market
 
-Genere automatiquement le 2026-11-17 20:17 UTC par `lake-consumption`. Ne pas modifier a la main.
+Genere automatiquement le 2026-12-18 14:08 UTC par `lake-consumption`. Ne pas modifier a la main.
 
 ## Zones
 
@@ -13,7 +13,7 @@ Genere automatiquement le 2026-11-17 20:17 UTC par `lake-consumption`. Ne pas mo
 
 ## Zone `curated`
 
-### `curated.customers` (2 lignes)
+### `curated.customers` (152 lignes)
 
 Clients (pseudonymises). Origine : staging.customers.
 
@@ -23,7 +23,7 @@ Clients (pseudonymises). Origine : staging.customers.
 | email_hash | string | pseudonymise (SHA-256 + sel) |
 | email_domain | string | domaine seul, non identifiant |
 
-### `curated.orders` (3 lignes)
+### `curated.orders` (2493 lignes)
 
 Commandes, partitionnees par jour. Origine : staging.orders.
 
@@ -38,7 +38,7 @@ Commandes, partitionnees par jour. Origine : staging.orders.
 | total_euros | double |  |
 | order_date | date |  |
 
-### `curated.order_items` (3 lignes)
+### `curated.order_items` (3426 lignes)
 
 Lignes de commande. Origine : staging.order_items.
 
@@ -52,7 +52,7 @@ Lignes de commande. Origine : staging.order_items.
 | line_total_cents | bigint |  |
 | line_total_euros | double |  |
 
-### `curated.products` (3 lignes)
+### `curated.products` (6 lignes)
 
 Catalogue produits (MongoDB). Origine : staging.products.
 
@@ -68,7 +68,7 @@ Catalogue produits (MongoDB). Origine : staging.products.
 | attributes_json | string |  |
 | price_euros | double |  |
 
-### `curated.stock` (3 lignes)
+### `curated.stock` (7 lignes)
 
 Stock par produit et entrepot. Origine : staging.stock.
 
@@ -88,7 +88,7 @@ Entrepots. Origine : staging.warehouses.
 | name | string |  |
 | capacity_units | bigint |  |
 
-### `curated.payments` (2 lignes)
+### `curated.payments` (2464 lignes)
 
 Paiements. Origine : staging.payments.
 
@@ -101,7 +101,7 @@ Paiements. Origine : staging.payments.
 | created_at | timestamp |  |
 | amount_euros | double |  |
 
-### `curated.reservations` (2 lignes)
+### `curated.reservations` (51 lignes)
 
 Reservations de stock par commande. Origine : staging.reservations.
 
@@ -112,7 +112,7 @@ Reservations de stock par commande. Origine : staging.reservations.
 | created_at | timestamp |  |
 | updated_at | timestamp |  |
 
-### `curated.reservation_items` (2 lignes)
+### `curated.reservation_items` (55 lignes)
 
 Detail des reservations. Origine : staging.reservation_items.
 
@@ -125,7 +125,7 @@ Detail des reservations. Origine : staging.reservation_items.
 
 ## Zone `consumption`
 
-### `consumption.sales_daily` (1 lignes)
+### `consumption.sales_daily` (92 lignes)
 
 Ventes par jour : commandes, chiffre d'affaires, panier moyen. Origine : curated.orders.
 
@@ -138,7 +138,7 @@ Ventes par jour : commandes, chiffre d'affaires, panier moyen. Origine : curated
 | revenue_euros | double |  |
 | avg_basket_euros | double |  |
 
-### `consumption.sales_by_category` (1 lignes)
+### `consumption.sales_by_category` (6 lignes)
 
 Ventes par categorie de produit. Origine : curated.order_items + orders + products.
 
@@ -173,7 +173,7 @@ Produits dont le stock est bas. Origine : curated.stock + warehouses + products.
 | warehouse | string |  |
 | quantity | bigint |  |
 
-### `consumption.customer_activity` (2 lignes)
+### `consumption.customer_activity` (152 lignes)
 
 Activite par client (pseudonymise). Origine : curated.customers + orders.
 

@@ -1,0 +1,18 @@
+flowchart LR
+  O["Commandes"] -- "clé order_id" --> KO[("market.orders")]
+  I["Stock"] -- "clé warehouse_id" --> KS[("market.stock")]
+  KO --> Q1["orders · toutes les 10 s<br/>dédoublonnage event_id<br/>watermark 2 min<br/>fenêtres d'1 min"]
+  KS --> Q2["stock · toutes les 2 s<br/>contrôle qualité<br/>dernier état par clé"]
+  KS --> Q3["stock_lake · 1 min<br/>rejets + Delta"]
+  KO & KS --> Q4["raw_events · 1 min<br/>copie Parquet"]
+  Q1 -- "UPSERT" --> A[("analytics<br/>PostgreSQL")]
+  Q2 -- "UPSERT" --> A
+  Q3 --> L[("Lac : staging · curated")]
+  Q4 --> R[("Lac : raw")]
+  A --> API["API dashboard"] --> UI["Vue d'ensemble<br/>Logistique"]
+  classDef q fill:#FBEBD2,stroke:#E8A33D,stroke-width:2px,color:#10232F
+  classDef s fill:#E2EFEC,stroke:#0F6E64,stroke-width:2px,color:#10232F
+  classDef n fill:#FFFFFF,stroke:#14897C,stroke-width:2px,color:#10232F
+  class Q1,Q2,Q3,Q4 q
+  class KO,KS,A,L,R s
+  class O,I,API,UI n

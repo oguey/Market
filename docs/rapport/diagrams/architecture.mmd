@@ -1,0 +1,49 @@
+flowchart TB
+  subgraph U["1 · Usages"]
+    direction LR
+    UI["Console web<br/>5 onglets · 4 rôles"]
+    OBS["Grafana · Prometheus<br/>Jaeger · Kafka UI"]
+    BI["BI<br/>catalogue de données"]
+  end
+  subgraph A["2 · Accès"]
+    GW["Passerelle NGINX<br/>JWT · limite de débit · bascule entre instances"]
+  end
+  subgraph S["3 · Microservices FastAPI — une base par service"]
+    direction LR
+    ORD["Commandes<br/>REST · saga"]
+    INV["Stock<br/>REST"]
+    PAY["Paiement<br/>REST"]
+    CAT["Catalogue ×2<br/>GraphQL"]
+    AUTH["Auth<br/>JWT · bcrypt"]
+    DASH["Dashboard<br/>REST · lecture"]
+  end
+  subgraph F["4 · Flux"]
+    direction LR
+    K[("Kafka<br/>market.orders<br/>market.stock")]
+    SS["Spark Structured<br/>Streaming"]
+    SB["Spark batch"]
+  end
+  subgraph D["5 · Stockage"]
+    direction LR
+    PG[("PostgreSQL 16<br/>un schéma par service<br/>+ analytics")]
+    MG[("MongoDB 7<br/>catalogue")]
+    LAKE[("Lac S3 · RustFS<br/>raw · staging · curated<br/>consumption · Delta")]
+  end
+  UI --> GW
+  GW --> S
+  ORD -- "prix · réservation · paiement" --> CAT & INV & PAY
+  S --> PG
+  CAT --> MG
+  ORD & INV -- "événements" --> K
+  K --> SS
+  SS -- "UPSERT" --> PG
+  SS --> LAKE
+  PG & MG -. "extraction" .-> SB
+  SB --> LAKE
+  LAKE --> BI
+  classDef svc fill:#FFFFFF,stroke:#14897C,stroke-width:2px,color:#10232F
+  classDef store fill:#E2EFEC,stroke:#0F6E64,stroke-width:2px,color:#10232F
+  classDef flow fill:#FBEBD2,stroke:#E8A33D,stroke-width:2px,color:#10232F
+  class ORD,INV,PAY,CAT,AUTH,DASH,GW,UI,OBS,BI svc
+  class PG,MG,LAKE store
+  class K,SS,SB flow
